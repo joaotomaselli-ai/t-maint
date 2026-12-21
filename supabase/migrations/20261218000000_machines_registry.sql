@@ -210,7 +210,7 @@ BEGIN
 END;
 $$;
 
--- Página pública do QR: devolve só campos permitidos, sem valores, assinaturas ou contatos.
+-- Página pública do QR: devolve só campos permitidos (sem valores, assinaturas ou contatos do cliente).
 CREATE OR REPLACE FUNCTION public.get_public_machine(p_token text)
 RETURNS jsonb
 LANGUAGE sql
@@ -280,6 +280,9 @@ REVOKE ALL ON FUNCTION public.merge_machines(uuid, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.merge_machines(uuid, uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.current_client_id() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.current_client_id() TO authenticated;
+-- Funções de gatilho não devem ser chamadas pela API.
+REVOKE ALL ON FUNCTION public.machines_before_write() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.service_reports_check_machine() FROM PUBLIC, anon, authenticated;
 
 -- Conversão das máquinas que hoje só existem como texto nas OS.
 -- Agrupa por cliente + nome normalizado; usa a grafia da OS mais recente. Marcadas "a revisar".
