@@ -40,6 +40,8 @@ export type ServiceReport = {
   clientId: string;
   date: string;
   machine: string;
+  /** Máquina cadastrada (opcional). O texto em `machine` continua sendo gravado para relatórios antigos. */
+  machineId?: string | null;
   requester: string;
   type: ServiceType;
   description: string;
@@ -195,6 +197,7 @@ const fromReport = (r: any): ServiceReport => {
     clientId: r.client_id,
     date: r.date,
     machine: r.machine ?? "",
+    machineId: r.machine_id ?? null,
     requester: r.requester ?? "",
     type: r.type,
     description: r.description ?? "",
@@ -239,6 +242,7 @@ const toReportRow = (r: Omit<ServiceReport, "id" | "createdAt">) => {
     client_id: r.clientId,
     date: r.date,
     machine: r.machine ?? "",
+    machine_id: r.machineId ?? null,
     requester: r.requester ?? "",
     type: r.type,
     description: r.description ?? "",

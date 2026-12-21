@@ -355,6 +355,7 @@ export type Database = {
           id: string
           km: number
           machine: string
+          machine_id: string | null
           observation: string | null
           order_number: string
           overtime_weekday_hours: number
@@ -384,6 +385,7 @@ export type Database = {
           id?: string
           km?: number
           machine?: string
+          machine_id?: string | null
           observation?: string | null
           order_number?: string
           overtime_weekday_hours?: number
@@ -413,6 +415,7 @@ export type Database = {
           id?: string
           km?: number
           machine?: string
+          machine_id?: string | null
           observation?: string | null
           order_number?: string
           overtime_weekday_hours?: number

@@ -15,6 +15,10 @@ import { useAuth } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
 import { ClientPortalDashboard } from "@/components/ClientPortalDashboard";
 import { MachineQRModal } from "@/components/machines/MachineQRModal";
+import { MachinePicker } from "@/components/machines/MachinePicker";
+import { useMachines } from "@/hooks/use-machines";
+import { machineLabel, type Machine } from "@/lib/machines";
+import { Copy } from "lucide-react";
 import {
   reportTotals, technicianTotals, fmtCurrency, fmtHours,
   listAttachments, uploadAttachment, deleteAttachment,
@@ -113,7 +117,9 @@ function Atividades() {
   const [pageSize, setPageSize] = useState<number>(20);
   const [page, setPage] = useState<number>(1);
   const [pdfChoice, setPdfChoice] = useState<PdfChoice>({ open: false });
-  const [qrModal, setQrModal] = useState<{ open: boolean; machine: string; client: string }>({ open: false, machine: "", client: "" });
+  const [qrMachine, setQrMachine] = useState<{ machine: Machine; client: string } | null>(null);
+  const { machines } = useMachines();
+  const machineMap = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines]);
 
   const clientMap = useMemo(() => new Map(clients.map(c => [c.id, c])), [clients]);
   const techMap = useMemo(() => new Map(technicians.map(t => [t.id, t])), [technicians]);
@@ -221,11 +227,37 @@ function Atividades() {
     }
   };
 
+  // Visita com mais de uma máquina: uma OS por máquina. Copia os dados da visita
+  // (cliente, data, solicitante, tipo, técnico). O deslocamento e o KM ficam só na OS
+  // original, para não serem cobrados duas vezes do cliente.
+  const duplicateForOtherMachine = (r: ServiceReport) => {
+    setFormStatus("aguardando");
+    setFormPriority(getPriority(r.id));
+    setEditing({
+      ...empty(r.technician),
+      clientId: r.clientId,
+      date: r.date,
+      requester: r.requester,
+      type: r.type,
+      technician: r.technician,
+      machineId: null,
+      machine: "",
+      observation: r.orderNumber ? `Mesma visita da OS #${r.orderNumber}.` : "",
+    });
+    setEditingExtras(emptyExtras());
+    setOpen(true);
+    if (r.type === "preventiva") {
+      listActivityTechnicians(r.id)
+        .then((ats) => setEditingExtras((prev) => ({ ...prev, activityTechnicians: ats.map(({ technicianId, position }) => ({ technicianId, position, overtimeWeekdayHours: 0, overtimeWeekendHours: 0 })) })))
+        .catch((e) => console.error(e));
+    }
+    toast.info("Escolha a outra máquina. Deslocamento e KM ficaram só na OS original.");
+  };
+
   const save = async () => {
     if (isSavingRef.current) return;
     if (!editing.clientId) { toast.error("Selecione o cliente"); return; }
     if (!editing.date) { toast.error("Informe a data"); return; }
-    if (!editing.machine.trim()) { toast.error("Informe a máquina"); return; }
     if (!editing.requester.trim()) { toast.error("Informe o solicitante"); return; }
     if (!editing.type) { toast.error("Selecione o tipo"); return; }
 
@@ -569,12 +601,13 @@ function Atividades() {
                       <h3 className="font-semibold text-lg mt-2">{c?.name || "Cliente removido"}</h3>
                       <p className="text-sm text-muted-foreground flex items-center gap-1.5 flex-wrap">
                         <span>{r.machine} {r.requester && `· Sol.: ${r.requester}`}</span>
-                        {r.machine && (
+                        {r.machineId && machineMap.get(r.machineId) && !isClient && (
                           <button
                             type="button"
-                            onClick={() => setQrModal({ open: true, machine: r.machine, client: c?.name || "Cliente" })}
+                            onClick={() => setQrMachine({ machine: machineMap.get(r.machineId!)!, client: c?.name || "Cliente" })}
                             className="inline-flex items-center text-primary/70 hover:text-primary transition-colors p-0.5 rounded hover:bg-muted"
-                            title="Gerar Etiqueta Machine QR Tag"
+                            title="Etiqueta de QR da máquina"
+                            aria-label="Etiqueta de QR da máquina"
                           >
                             <QrCode className="h-3.5 w-3.5" />
                           </button>
@@ -596,7 +629,8 @@ function Atividades() {
                         <Button variant="outline" size="icon" onClick={() => openPdfChoice(r)} title="Exportar PDF"><FileDown className="h-4 w-4" /></Button>
                         {!isClient && (
                           <>
-                            <Button variant="ghost" size="icon" onClick={() => startEdit(r)}><Pencil className="h-4 w-4" /></Button>
+                            <Button variant="ghost" size="icon" onClick={() => startEdit(r)} aria-label="Editar OS"><Pencil className="h-4 w-4" /></Button>
+                            <Button variant="ghost" size="icon" onClick={() => duplicateForOtherMachine(r)} title="Duplicar para outra máquina" aria-label="Duplicar para outra máquina"><Copy className="h-4 w-4" /></Button>
                             <Button variant="ghost" size="icon" onClick={() => remove(r.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                           </>
                         )}
@@ -637,6 +671,15 @@ function Atividades() {
         clientMap={clientMap} settings={settings} companySettings={companySettings}
         sessionsByActivity={sessionsByActivity} technicians={technicians}
       />
+
+      {qrMachine && (
+        <MachineQRModal
+          isOpen
+          onClose={() => setQrMachine(null)}
+          machine={machineMap.get(qrMachine.machine.id) ?? qrMachine.machine}
+          clientName={qrMachine.client}
+        />
+      )}
     </div>
   );
 }
@@ -1029,7 +1072,7 @@ function ActivityDialog({ open, onOpenChange, editing, setEditing, extras, setEx
           <section className="grid gap-4 sm:grid-cols-[1fr_140px_140px]">
             <div className="grid gap-2">
               <Label>Cliente *</Label>
-              <Select value={editing.clientId} onValueChange={(v) => setEditing({ ...editing, clientId: v })}>
+              <Select value={editing.clientId} onValueChange={(v) => setEditing({ ...editing, clientId: v, ...(v !== editing.clientId ? { machineId: null, machine: "" } : {}) })}>
                 <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
                 <SelectContent>
                   {clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
@@ -1048,8 +1091,17 @@ function ActivityDialog({ open, onOpenChange, editing, setEditing, extras, setEx
 
           <section className="grid gap-4 sm:grid-cols-[1fr_1fr_180px]">
             <div className="grid gap-2">
-              <Label>Máquina *</Label>
-              <Input value={editing.machine} onChange={e => setEditing({ ...editing, machine: e.target.value })} placeholder="Ex: Fresa CNC, Torno Convencional" />
+              <Label htmlFor="os-machine">Máquina</Label>
+              <MachinePicker
+                id="os-machine"
+                clientId={editing.clientId}
+                clients={clients}
+                value={editing.machineId}
+                onChange={(m) => setEditing({ ...editing, machineId: m?.id ?? null, machine: m ? machineLabel(m) : "" })}
+              />
+              {!editing.machineId && editing.machine && (
+                <p className="text-xs text-muted-foreground">Escrito na OS: “{editing.machine}”</p>
+              )}
             </div>
             <div className="grid gap-2">
               <Label>Solicitante *</Label>
