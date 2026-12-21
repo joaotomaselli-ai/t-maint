@@ -332,6 +332,14 @@ export async function listTechnicians(): Promise<Technician[]> {
   }
   return techs;
 }
+export type TechnicianName = Pick<Technician, "id" | "name">;
+/** Só id e nome dos técnicos da empresa (sem valores). Usado pelo login de cliente,
+ *  que não tem acesso à tabela technicians. */
+export async function listTechnicianNames(): Promise<TechnicianName[]> {
+  const { data, error } = await (supabase as any).rpc("list_company_technician_names");
+  if (error) throw error;
+  return ((data ?? []) as { id: string; name: string }[]).map((t) => ({ id: t.id, name: t.name }));
+}
 export async function createTechnician(t: Omit<Technician, "id">, userId: string): Promise<Technician> {
   const { data, error } = await supabase.from("technicians")
     .insert({ ...toTechnicianRow(t), user_id: userId }).select().single();

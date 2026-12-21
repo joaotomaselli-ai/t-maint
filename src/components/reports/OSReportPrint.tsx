@@ -8,7 +8,7 @@ type OSReportPrintProps = {
   client?: Client;
   settings: Settings;
   sessions?: ServiceSession[];
-  technicians?: Technician[];
+  technicians?: Pick<Technician, "id" | "name">[];
   includeValues?: boolean;
   photos?: { kind: string; url: string }[];
   technicianName?: string;
