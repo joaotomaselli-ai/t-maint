@@ -8,7 +8,7 @@ type OSReportPrintProps = {
   client?: Client;
   settings: Settings;
   sessions?: ServiceSession[];
-  technicians?: Technician[];
+  technicians?: Pick<Technician, "id" | "name">[];
   includeValues?: boolean;
   photos?: { kind: string; url: string }[];
   technicianName?: string;
@@ -20,6 +20,8 @@ export const OSReportPrint = forwardRef<HTMLDivElement, OSReportPrintProps>(({
 }, ref) => {
   const isPreventive = report.type === "preventiva";
   const t = reportTotalsWithSessions(report, sessions, client);
+  // Só o primeiro dia: cada linha da tabela mostra as próprias horas; a soma da OS fica na linha de total.
+  const firstDay = reportTotals(report, client);
   const techByName = new Map(technicians.map(tt => [tt.id, tt.name]));
   const totalLunchDeducted = (report.deductLunchFromClient ? (report.lunchHours || 0) : 0) + sessions.reduce((acc, s) => acc + (s.deductLunchFromClient ? (s.lunchHours || 0) : 0), 0);
   const totalLunchHours = (report.lunchHours || 0) + sessions.reduce((acc, s) => acc + (s.lunchHours || 0), 0);
@@ -199,17 +201,17 @@ export const OSReportPrint = forwardRef<HTMLDivElement, OSReportPrintProps>(({
             <tr className="border-b border-slate-100 hover:bg-slate-50/50">
               <td className="px-4 py-3 font-medium">{report.technician || "—"}</td>
               <td className="px-4 py-3 text-slate-600">{format(new Date(report.date + "T00:00:00"), "dd/MM/yyyy")}</td>
-              <td className="px-4 py-3 text-center text-slate-600">{report.travelOutStart} → {report.travelOutEnd} <br/><span className="text-xs text-slate-400">{fmtHours(t.travelOut)}</span></td>
+              <td className="px-4 py-3 text-center text-slate-600">{report.travelOutStart && report.travelOutEnd ? `${report.travelOutStart} → ${report.travelOutEnd}` : "—"} {firstDay.travelOut > 0 && <><br/><span className="text-xs text-slate-400">{fmtHours(firstDay.travelOut)}</span></>}</td>
               <td className="px-4 py-3 text-center text-slate-600 font-medium">
                 {report.serviceStart} → {report.serviceEnd} <br/>
-                <span className="text-xs text-slate-400">{fmtHours(t.service)}</span>
+                <span className="text-xs text-slate-400">{fmtHours(firstDay.service)}</span>
                 {report.lunchHours && report.lunchHours > 0 ? (
                   <div className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/80 mt-1 inline-block">
                     Almoço: {fmtHours(report.lunchHours)}
                   </div>
                 ) : null}
               </td>
-              <td className="px-4 py-3 text-center text-slate-600">{report.travelBackStart} → {report.travelBackEnd} <br/><span className="text-xs text-slate-400">{fmtHours(t.travelBack)}</span></td>
+              <td className="px-4 py-3 text-center text-slate-600">{report.travelBackStart && report.travelBackEnd ? `${report.travelBackStart} → ${report.travelBackEnd}` : "—"} {firstDay.travelBack > 0 && <><br/><span className="text-xs text-slate-400">{fmtHours(firstDay.travelBack)}</span></>}</td>
               <td className="px-4 py-3 text-right text-slate-600">{report.km}</td>
             </tr>
             {sessions.map((s, i) => {
@@ -235,6 +237,15 @@ export const OSReportPrint = forwardRef<HTMLDivElement, OSReportPrintProps>(({
                 </tr>
               );
             })}
+            {sessions.length > 0 && (
+              <tr className="border-t-2 border-slate-300 bg-slate-50 font-bold text-slate-800">
+                <td className="px-4 py-3" colSpan={2}>Total da OS</td>
+                <td className="px-4 py-3 text-center">{fmtHours(t.travelOut)}</td>
+                <td className="px-4 py-3 text-center">{fmtHours(t.service)}</td>
+                <td className="px-4 py-3 text-center">{fmtHours(t.travelBack)}</td>
+                <td className="px-4 py-3 text-right">{t.km}</td>
+              </tr>
+            )}
           </tbody>
         </table>
 

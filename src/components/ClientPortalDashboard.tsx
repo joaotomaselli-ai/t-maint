@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useReports, useSettings, useCompanySettings, useClients, useAllSessions, useTechnicians } from "@/hooks/use-data";
+import { useReports, useSettings, useCompanySettings, useClients, useAllSessions, useTechnicianNames } from "@/hooks/use-data";
 import { useAccess } from "@/hooks/use-access";
 import { type ServiceReport, reportTotalsWithSessions, fmtHours, cleanObservation, listAttachments, getAttachmentUrl } from "@/lib/api";
 import { exportMachineHistoryReport } from "@/lib/pdf";
@@ -40,7 +40,7 @@ export function ClientPortalDashboard() {
   const { reports = [], isLoading: loadingReports } = useReports();
   const { settings } = useSettings();
   const { companySettings } = useCompanySettings();
-  const { technicians = [] } = useTechnicians();
+  const { technicians = [] } = useTechnicianNames();
   const { clients = [] } = useClients();
   const { sessions = [] } = useAllSessions();
 

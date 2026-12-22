@@ -283,16 +283,18 @@ export async function exportSingleReport(
   }
 
   const t = reportTotalsWithSessions(r, sessions, client);
+  // Esta tabela é só do primeiro dia; as sessões e a soma da OS vêm na tabela seguinte.
+  const firstDay = reportTotals(r, client);
   const totalLunchHours = (r.lunchHours || 0) + sessions.reduce((acc, s) => acc + (s.lunchHours || 0), 0);
-  const serviceCellText = `${r.serviceStart} → ${r.serviceEnd}\n${fmtHours(t.service)}${r.lunchHours && r.lunchHours > 0 ? `\n(Almoço: ${fmtHours(r.lunchHours)})` : ""}`;
+  const serviceCellText = `${r.serviceStart} → ${r.serviceEnd}\n${fmtHours(firstDay.service)}${r.lunchHours && r.lunchHours > 0 ? `\n(Almoço: ${fmtHours(r.lunchHours)})` : ""}`;
 
   autoTable(doc, {
     startY: y + 4,
     head: [["Viagem de ida", "Serviço", "Viagem de volta", "KM"]],
     body: [[
-      `${r.travelOutStart} → ${r.travelOutEnd}\n${fmtHours(t.travelOut)}`,
+      `${r.travelOutStart} → ${r.travelOutEnd}\n${fmtHours(firstDay.travelOut)}`,
       serviceCellText,
-      `${r.travelBackStart} → ${r.travelBackEnd}\n${fmtHours(t.travelBack)}`,
+      `${r.travelBackStart} → ${r.travelBackEnd}\n${fmtHours(firstDay.travelBack)}`,
       `${r.km} km`,
     ]],
     styles: { fontSize: 9, cellPadding: 3, halign: "center" },

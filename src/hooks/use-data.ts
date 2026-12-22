@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   listClients, createClient, updateClient, deleteClient,
   listReports, createReport, updateReport, deleteReport,
-  listTechnicians, createTechnician, updateTechnician, deleteTechnician,
+  listTechnicians, listTechnicianNames, createTechnician, updateTechnician, deleteTechnician,
   getProfile, upsertProfile,
   listAllSessions, listAllActivityTechnicians,
   listClientPayments, upsertClientPayment, deleteClientPayment,
@@ -118,6 +118,17 @@ export function useCompanySettings() {
   });
   const settings: Settings = q.data ?? { companyName: "", technicianName: "" };
   return { companySettings: settings, isLoading: q.isLoading };
+}
+
+/** Nomes dos técnicos (sem valores) — para o portal do cliente. */
+export function useTechnicianNames() {
+  const { user } = useAuth();
+  const q = useQuery({
+    queryKey: ["technician_names", user?.id],
+    queryFn: listTechnicianNames,
+    enabled: !!user,
+  });
+  return { technicians: q.data ?? [], isLoading: q.isLoading };
 }
 
 export function useTechnicians() {
