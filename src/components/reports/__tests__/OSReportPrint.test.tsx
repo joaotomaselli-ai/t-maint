@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { OSReportPrint } from '../OSReportPrint';
-import type { ServiceReport, Client, Settings } from '@/lib/api';
+import type { ServiceReport, Client, Settings, ServiceSession } from '@/lib/api';
 
 describe('OSReportPrint Component', () => {
   const mockReport: ServiceReport = {
@@ -78,5 +78,27 @@ describe('OSReportPrint Component', () => {
 
     expect(screen.getByAltText(/Assinatura do Técnico/i)).toBeTruthy();
     expect(screen.getByAltText(/Assinatura do Cliente/i)).toBeTruthy();
+  });
+
+  it('mostra em cada linha só as horas do dia e soma a OS na linha de total', () => {
+    const session = {
+      id: 's-1', activityId: 'os-123', technicianId: null, position: 1, date: '2026-10-08',
+      travelOutStart: '', travelOutEnd: '', serviceStart: '13:00', serviceEnd: '14:35',
+      travelBackStart: '14:35', travelBackEnd: '15:35', km: 10,
+    } as unknown as ServiceSession;
+
+    render(<OSReportPrint report={mockReport} client={mockClient} settings={mockSettings} sessions={[session]} />);
+
+    const cells = (text: string) =>
+      Array.from(screen.getAllByText(text).map((el) => el.closest('tr')).find(Boolean)!.cells).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
+
+    expect(cells('24/09/2026')[3]).toContain('3h 30m');
+    expect(cells('08/10/2026')[3]).toContain('1h 35m');
+    expect(cells('Total da OS')).toEqual(['Total da OS', '0h 30m', '5h 05m', '1h 30m', '35']);
+  });
+
+  it('não mostra linha de total quando a OS tem um dia só', () => {
+    render(<OSReportPrint report={mockReport} client={mockClient} settings={mockSettings} />);
+    expect(screen.queryByText('Total da OS')).toBeNull();
   });
 });
