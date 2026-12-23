@@ -2,7 +2,8 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { useReactToPrint } from "react-to-print";
 import { OSReportPrint } from "@/components/reports/OSReportPrint";
 import { MachineHistoryReportPrint } from "@/components/reports/MachineHistoryReportPrint";
-import { MachineQRModal } from "@/components/machines/MachineQRModal";
+import { useMachines } from "@/hooks/use-machines";
+import { machineLabel } from "@/lib/machines";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,7 +50,9 @@ export function ClientPortalDashboard() {
   }, [companySettings, settings]);
 
   const [selectedMachine, setSelectedMachine] = useState<string>("todas");
-  const [qrModal, setQrModal] = useState<{ open: boolean; machine: string; client: string }>({ open: false, machine: "", client: "" });
+  const { machines } = useMachines();
+  const selectedMachineObj = machines.find((m) => m.id === selectedMachine);
+  const selectedMachineLabel = selectedMachineObj ? machineLabel(selectedMachineObj) : "";
   const [selectedType, setSelectedType] = useState<string>("todos");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [startDate, setStartDate] = useState<string>("");
@@ -82,7 +85,7 @@ export function ClientPortalDashboard() {
 
   const handlePrintHistory = useReactToPrint({
     contentRef: printHistoryRef,
-    documentTitle: `Historico-Manutencoes-${(selectedMachine !== "todas" ? selectedMachine : clientName || "Geral").replace(/\s+/g, "_")}`,
+    documentTitle: `Historico-Manutencoes-${(selectedMachine !== "todas" ? selectedMachineLabel : clientName || "Geral").replace(/\s+/g, "_")}`,
     pageStyle: `
       @page { size: A4 portrait; margin: 10mm; }
       @media print { 
@@ -114,21 +117,19 @@ export function ClientPortalDashboard() {
     return reports.filter((r) => r.clientId === clientId);
   }, [reports, clientId]);
 
-  // Extract unique machines for dropdown
+  // Máquinas cadastradas que têm OS deste cliente
   const uniqueMachines = useMemo(() => {
-    const set = new Set<string>();
-    myReports.forEach((r) => {
-      if (r.machine && r.machine.trim()) {
-        set.add(r.machine.trim());
-      }
-    });
-    return Array.from(set).sort();
-  }, [myReports]);
+    const ids = new Set(myReports.map((r) => r.machineId).filter(Boolean));
+    return machines
+      .filter((m) => ids.has(m.id))
+      .map((m) => ({ id: m.id, label: machineLabel(m) }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR", { numeric: true }));
+  }, [myReports, machines]);
 
   // Apply UI filters
   const filteredReports = useMemo(() => {
     return myReports.filter((r) => {
-      if (selectedMachine !== "todas" && r.machine?.trim() !== selectedMachine) {
+      if (selectedMachine !== "todas" && r.machineId !== selectedMachine) {
         return false;
       }
       if (selectedType !== "todos" && r.type !== selectedType) {
@@ -309,8 +310,8 @@ export function ClientPortalDashboard() {
                 <SelectContent>
                   <SelectItem value="todas">Todas as máquinas ({uniqueMachines.length})</SelectItem>
                   {uniqueMachines.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {m}
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -381,7 +382,7 @@ export function ClientPortalDashboard() {
             </CardTitle>
             {selectedMachine !== "todas" && (
               <p className="text-xs text-brand-600 dark:text-brand-400 font-medium mt-0.5">
-                Exibindo apenas manutenções do equipamento: <strong>{selectedMachine}</strong>
+                Exibindo apenas manutenções do equipamento: <strong>{selectedMachineLabel}</strong>
               </p>
             )}
           </div>
@@ -581,7 +582,7 @@ export function ClientPortalDashboard() {
           <MachineHistoryReportPrint
             ref={printHistoryRef}
             clientName={clientName || "Cliente"}
-            machineTitle={selectedMachine !== "todas" ? selectedMachine : undefined}
+            machineTitle={selectedMachine !== "todas" ? selectedMachineLabel : undefined}
             reports={filteredReports}
             settings={activeSettings}
             period={(startDate || endDate) ? { from: startDate, to: endDate } : undefined}
@@ -590,12 +591,6 @@ export function ClientPortalDashboard() {
         )}
       </div>
     
-      <MachineQRModal
-        isOpen={qrModal.open}
-        onClose={() => setQrModal({ ...qrModal, open: false })}
-        machineName={qrModal.machine}
-        clientName={qrModal.client}
-      />
     </div>
   );
 }

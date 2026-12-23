@@ -16,6 +16,7 @@ import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as FinanceiroRouteImport } from './routes/financeiro'
 import { Route as LandingRouteImport } from './routes/landing'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as MaquinasRouteImport } from './routes/maquinas'
 import { Route as MasterRouteImport } from './routes/master'
 import { Route as OrcamentosRouteImport } from './routes/orcamentos'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
@@ -61,6 +62,11 @@ const LandingRoute = LandingRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MaquinasRoute = MaquinasRouteImport.update({
+  id: '/maquinas',
+  path: '/maquinas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MasterRoute = MasterRouteImport.update({
@@ -127,6 +133,7 @@ export interface FileRoutesByFullPath {
   '/financeiro': typeof FinanceiroRoute
   '/landing': typeof LandingRoute
   '/login': typeof LoginRoute
+  '/maquinas': typeof MaquinasRoute
   '/master': typeof MasterRoute
   '/orcamentos': typeof OrcamentosRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -147,6 +154,7 @@ export interface FileRoutesByTo {
   '/financeiro': typeof FinanceiroRoute
   '/landing': typeof LandingRoute
   '/login': typeof LoginRoute
+  '/maquinas': typeof MaquinasRoute
   '/master': typeof MasterRoute
   '/orcamentos': typeof OrcamentosRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -168,6 +176,7 @@ export interface FileRoutesById {
   '/financeiro': typeof FinanceiroRoute
   '/landing': typeof LandingRoute
   '/login': typeof LoginRoute
+  '/maquinas': typeof MaquinasRoute
   '/master': typeof MasterRoute
   '/orcamentos': typeof OrcamentosRoute
   '/privacidade': typeof PrivacidadeRoute
@@ -190,6 +199,7 @@ export interface FileRouteTypes {
     | '/financeiro'
     | '/landing'
     | '/login'
+    | '/maquinas'
     | '/master'
     | '/orcamentos'
     | '/privacidade'
@@ -210,6 +220,7 @@ export interface FileRouteTypes {
     | '/financeiro'
     | '/landing'
     | '/login'
+    | '/maquinas'
     | '/master'
     | '/orcamentos'
     | '/privacidade'
@@ -230,6 +241,7 @@ export interface FileRouteTypes {
     | '/financeiro'
     | '/landing'
     | '/login'
+    | '/maquinas'
     | '/master'
     | '/orcamentos'
     | '/privacidade'
@@ -251,6 +263,7 @@ export interface RootRouteChildren {
   FinanceiroRoute: typeof FinanceiroRoute
   LandingRoute: typeof LandingRoute
   LoginRoute: typeof LoginRoute
+  MaquinasRoute: typeof MaquinasRoute
   MasterRoute: typeof MasterRoute
   OrcamentosRoute: typeof OrcamentosRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
@@ -313,6 +326,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/maquinas': {
+      id: '/maquinas'
+      path: '/maquinas'
+      fullPath: '/maquinas'
+      preLoaderRoute: typeof MaquinasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/master': {
@@ -403,6 +423,7 @@ const rootRouteChildren: RootRouteChildren = {
   FinanceiroRoute: FinanceiroRoute,
   LandingRoute: LandingRoute,
   LoginRoute: LoginRoute,
+  MaquinasRoute: MaquinasRoute,
   MasterRoute: MasterRoute,
   OrcamentosRoute: OrcamentosRoute,
   PrivacidadeRoute: PrivacidadeRoute,
