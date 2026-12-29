@@ -10,7 +10,7 @@ import {
   createSubUser,
   updateCompany,
 } from "@/lib/admin.functions";
-import { ALL_FEATURES, type FeatureKey } from "@/lib/features";
+import { LOGIN_FEATURES, type FeatureKey } from "@/lib/features";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -226,7 +226,7 @@ export function MasterPanel() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setNewSubUser({ companyId: g.id, email: "", password: "", features: ALL_FEATURES.map(f => f.key) })}
+                        onClick={() => setNewSubUser({ companyId: g.id, email: "", password: "", features: LOGIN_FEATURES.map(f => f.key) })}
                       >
                         <Plus className="h-4 w-4 mr-1" /> Adicionar usuário
                       </Button>
@@ -275,8 +275,8 @@ export function MasterPanel() {
               <div className="grid gap-2">
                 <Label>Funções disponíveis</Label>
                 <div className="flex flex-wrap gap-3">
-                  {ALL_FEATURES.map((f) => {
-                    const list = editing.allowedFeatures ?? ALL_FEATURES.map((x) => x.key);
+                  {LOGIN_FEATURES.map((f) => {
+                    const list = editing.allowedFeatures ?? LOGIN_FEATURES.map((x) => x.key);
                     const checked = list.includes(f.key);
                     return (
                       <label key={f.key} className="flex items-center gap-2 text-sm cursor-pointer">
@@ -322,7 +322,7 @@ export function MasterPanel() {
               <div className="grid gap-2">
                 <Label>Funções disponíveis</Label>
                 <div className="flex flex-wrap gap-3">
-                  {ALL_FEATURES.map((f) => (
+                  {LOGIN_FEATURES.map((f) => (
                     <label key={f.key} className="flex items-center gap-2 text-sm cursor-pointer">
                       <Checkbox
                         checked={newSubUser.features.includes(f.key)}

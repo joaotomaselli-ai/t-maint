@@ -14,6 +14,7 @@ import { fmtCurrency, type Technician } from "@/lib/api";
 import { useServerFn } from "@tanstack/react-start";
 import { createTechnicianLogin, updateSubUser } from "@/lib/admin.functions";
 import { useMoney } from "@/hooks/use-money-visibility";
+import { useAccess } from "@/hooks/use-access";
 import { Plus, Pencil, Trash2, HardHat, Loader2, FileText, Shield } from "lucide-react";
 import { toast } from "sonner";
 
@@ -29,6 +30,9 @@ const empty = (): Editing => ({
 
 function Tecnicos() {
   const money = useMoney();
+  // Criar login e mudar permissões é só do administrador (o servidor também exige).
+  const { isAdmin, isMaster } = useAccess();
+  const canManageLogins = isAdmin || isMaster;
   const { technicians, addTechnician, updateTechnician, deleteTechnician, isLoading } = useTechnicians();
   const [open, setOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -92,7 +96,7 @@ function Tecnicos() {
           }
         });
         toast.success("Acesso ao sistema criado com sucesso!");
-      } else if (techId && editing.hasLogin && editing.userId) {
+      } else if (canManageLogins && techId && editing.hasLogin && editing.userId) {
         await updateFeatures({
           data: {
             targetUserId: editing.userId,
@@ -199,7 +203,7 @@ function Tecnicos() {
                   </div>
                   <Switch
                     checked={!!editing.hasLogin}
-                    disabled={!!editing.userId}
+                    disabled={!!editing.userId || !canManageLogins}
                     onCheckedChange={(v) => setEditing({ ...editing, hasLogin: v })}
                   />
                 </div>
@@ -218,7 +222,7 @@ function Tecnicos() {
                 {editing.userId && (
                   <div className="text-xs text-emerald-600 dark:text-emerald-400 mb-4">Login ativo e configurado.</div>
                 )}
-                {editing.hasLogin && (
+                {editing.hasLogin && canManageLogins && (
                   <div className="pt-3 border-t">
                     <Label className="text-sm font-semibold mb-3 block">Permissões Adicionais</Label>
                     <div className="flex flex-col gap-3">

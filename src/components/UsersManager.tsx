@@ -9,7 +9,7 @@ import {
   removeCompanyUser,
   updateSubUser,
 } from "@/lib/admin.functions";
-import { ALL_FEATURES, type FeatureKey } from "@/lib/features";
+import { LOGIN_FEATURES, type FeatureKey } from "@/lib/features";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,7 +53,7 @@ export function UsersManager({
     username: "",
     password: "",
     role: "user",
-    features: ALL_FEATURES.map((f) => f.key),
+    features: LOGIN_FEATURES.map((f) => f.key),
   });
 
   const [editing, setEditing] = useState<EditTarget | null>(null);
@@ -68,7 +68,7 @@ export function UsersManager({
     mutationFn: () => createUserFn({ data: { email: nu.email, username: nu.username, password: nu.password, role: nu.role, companyId, allowedFeatures: nu.features } }),
     onSuccess: () => {
       toast.success("Usuário criado");
-      setNu({ email: "", username: "", password: "", role: "user", features: ALL_FEATURES.map((f) => f.key) });
+      setNu({ email: "", username: "", password: "", role: "user", features: LOGIN_FEATURES.map((f) => f.key) });
       invalidate();
     },
     onError: (e: any) => toast.error(e?.message ?? "Erro"),
@@ -146,7 +146,7 @@ export function UsersManager({
           <div className="grid gap-2">
             <Label>Funções disponíveis</Label>
             <div className="flex flex-wrap gap-3">
-              {ALL_FEATURES.map((f) => {
+              {LOGIN_FEATURES.map((f) => {
                 const planNotAllowed = !access.isMaster && !isFeatureAllowedForPlan(access.planType, f.key);
                 const isRestricted = (nu.role === "technician" && (f.key === "clientes" || f.key === "tecnicos")) || planNotAllowed;
                 const checked = isRestricted ? false : nu.features.includes(f.key);
@@ -241,7 +241,7 @@ export function UsersManager({
                   if (v === "technician" && newFeatures) {
                     newFeatures = newFeatures.filter(f => f !== "clientes" && f !== "tecnicos");
                   } else if (v === "technician" && !newFeatures) {
-                    newFeatures = ALL_FEATURES.map(x => x.key).filter(f => f !== "clientes" && f !== "tecnicos");
+                    newFeatures = LOGIN_FEATURES.map(x => x.key).filter(f => f !== "clientes" && f !== "tecnicos");
                   }
                   setEditing({ ...editing, role: v, allowedFeatures: newFeatures });
                 }}>
@@ -256,8 +256,8 @@ export function UsersManager({
               <div className="grid gap-2">
                 <Label>Funções disponíveis</Label>
                 <div className="flex flex-wrap gap-3">
-                  {ALL_FEATURES.map((f) => {
-                    const list = editing.allowedFeatures ?? ALL_FEATURES.map((x) => x.key);
+                  {LOGIN_FEATURES.map((f) => {
+                    const list = editing.allowedFeatures ?? LOGIN_FEATURES.map((x) => x.key);
                     const isRestricted = editing.role === "technician" && (f.key === "clientes" || f.key === "tecnicos");
                     const checked = isRestricted ? false : list.includes(f.key);
                     return (

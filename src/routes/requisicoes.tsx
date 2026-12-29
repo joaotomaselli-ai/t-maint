@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
-import { useAccess } from "@/hooks/use-access";
 import { useRequisitions, useRequisitionQuotes, useReports, useClients } from "@/hooks/use-data";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { ShoppingCart, FileText, Trash2, ExternalLink, Paperclip, Wrench, Download, Plus, Package , Loader2} from "lucide-react";
+import { FileText, Trash2, ExternalLink, Paperclip, Wrench, Download, Plus, Package , Loader2} from "lucide-react";
 import { toast } from "sonner";
 import { uploadQuoteFile, getQuoteFileUrl, listAttachments, getAttachmentUrl, type Requisition, type RequisitionStatus } from "@/lib/api";
 import { NumericFormat } from "react-number-format";
@@ -55,23 +54,12 @@ const STATUS_COLORS: Record<RequisitionStatus, string> = {
 };
 
 function Requisicoes() {
-  const { isAdmin } = useAccess();
   const { requisitions, updateStatus, createAvulsa, deleteReq } = useRequisitions();
   const { reports } = useReports();
   const { clients } = useClients();
   const [selectedReq, setSelectedReq] = useState<Requisition | null>(null);
   const [isAvulsaOpen, setIsAvulsaOpen] = useState(false);
   const [avulsaDesc, setAvulsaDesc] = useState("");
-
-  if (!isAdmin) {
-    return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
-        <ShoppingCart className="h-16 w-16 text-muted-foreground/30 mb-4" />
-        <h2 className="text-xl font-semibold">Acesso Restrito</h2>
-        <p className="text-muted-foreground mt-2 max-w-md">Esta página é restrita para administradores.</p>
-      </div>
-    );
-  }
 
   const pendentes = requisitions.filter(r => !["Comprado", "Fechada"].includes(r.status));
   const concluidas = requisitions.filter(r => ["Comprado", "Fechada"].includes(r.status));

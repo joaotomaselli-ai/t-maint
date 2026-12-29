@@ -33,6 +33,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { useMoneyHidden, toggleMoneyHidden } from "@/hooks/use-money-visibility";
 import { useAccess } from "@/hooks/use-access";
+import { hasFeatureAccess, type FeatureKey } from "@/lib/features";
 import { useTheme } from "@/hooks/use-theme";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
@@ -43,7 +44,7 @@ type NavItem = {
   shortLabel?: string;
   icon: any;
   group?: NavGroup;
-  feature?: string;
+  feature?: FeatureKey;
   adminOnly?: boolean;
   masterOnly?: boolean;
   proOnly?: boolean;
@@ -72,13 +73,29 @@ const ALL_NAV: NavItem[] = [
   { to: "/configuracoes", label: "Configurações", shortLabel: "Ajustes", icon: SettingsIcon, group: "sistema" },
 ];
 
+export function AccessDenied() {
+  return (
+    <div className="flex flex-col items-center justify-center py-24 text-center">
+      <Lock aria-hidden="true" className="mb-4 h-10 w-10 text-muted-foreground" />
+      <h1 className="text-xl font-semibold">Seu login não tem acesso a esta área</h1>
+      <p className="mt-2 max-w-md text-sm text-muted-foreground">
+        O administrador da empresa pode liberar esta aba em Configurações, na lista de usuários.
+      </p>
+      <Button asChild variant="outline" className="mt-6">
+        <Link to="/">Voltar ao Painel</Link>
+      </Button>
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { location } = useRouterState();
   const { user, loading, signOut } = useAuth();
   const navigate = useNavigate();
   const moneyHidden = useMoneyHidden();
   const { theme, toggleTheme, isDark } = useTheme();
-  const { isMaster, isAdmin, isTechnician, isClient, companyName, allowedFeatures, planType, isBlocked, blockedReason, subscription } = useAccess();
+  const access = useAccess();
+  const { isMaster, isAdmin, isTechnician, isClient, companyName, planType, isBlocked, blockedReason, subscription } = access;
   const [collapsed, setCollapsed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -94,18 +111,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (item.proOnly && planType === "basic") return false;
     if (!item.feature) return true;
     
-    if (item.feature === "clientes" || item.feature === "tecnicos") {
-      if (!isAdmin) return false;
-    }
-
-    if (isTechnician) {
-      if (item.feature === "atividades" || item.feature === "relatorios") return true;
-      return allowedFeatures?.includes(item.feature) ?? false;
-    }
-    
-    if (isAdmin) return true;
-    if (allowedFeatures === null) return true;
-    return allowedFeatures.includes(item.feature);
+    return hasFeatureAccess(access, item.feature);
   });
 
   const publicRoutes = ["/login", "/landing", "/servicos-cnc", "/privacidade", "/termos"];
@@ -141,6 +147,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       />
     );
   }
+
+  // A aba também vale para quem abre a página pelo endereço. O login de cliente em
+  // /atividades fica de fora: a própria tela mostra o portal dele.
+  const currentFeature = ALL_NAV.find((i) => i.feature && (location.pathname === i.to || location.pathname.startsWith(`${i.to}/`)))?.feature;
+  const guarded = currentFeature && !(isClient && currentFeature === "atividades");
+  const checkingAccess = Boolean(guarded) && access.isLoading;
+  const denied = Boolean(guarded) && !access.isLoading && !hasFeatureAccess(access, currentFeature!);
 
   const isActive = (to: string) => (to === "/" ? location.pathname === "/" : location.pathname.startsWith(to));
   const roleLabel = isMaster ? "Acesso master" : isAdmin ? "Administrador" : isTechnician ? "Técnico de campo" : "Cliente";
@@ -402,7 +415,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         id="conteudo"
         className="min-h-screen min-w-0 flex-1 overflow-x-hidden bg-background pb-[calc(72px+env(safe-area-inset-bottom))] pt-14 md:pb-0 md:pt-0"
       >
-        <div className="mx-auto max-w-7xl p-4 md:p-8">{children}</div>
+        <div className="mx-auto max-w-7xl p-4 md:p-8">
+          {checkingAccess ? (
+            <div role="status" className="grid place-items-center py-24">
+              <Loader2 aria-hidden="true" className="h-6 w-6 animate-spin text-muted-foreground" />
+              <span className="sr-only">Conferindo acesso…</span>
+            </div>
+          ) : denied ? (
+            <AccessDenied />
+          ) : (
+            children
+          )}
+        </div>
       </main>
     </div>
   );
