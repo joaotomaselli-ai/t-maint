@@ -3,6 +3,37 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { AgendaEvent, AgendaEventType } from "./api";
+import {
+  canCompleteAgendaTask,
+  canManageAgendaEvent,
+  isAdminOf,
+  isMasterCaller,
+  isStaffOf,
+  resolveAgendaCompany,
+  type AgendaRole,
+} from "./agenda-access";
+
+async function getCallerRoles(userId: string): Promise<AgendaRole[]> {
+  const { data, error } = await supabaseAdmin
+    .from("user_roles")
+    .select("role, company_id, allowed_features")
+    .eq("user_id", userId);
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+/** Descarta participantes que não são da equipe da empresa do evento. */
+async function onlyCompanyStaff(userIds: string[], companyId: string): Promise<string[]> {
+  if (userIds.length === 0) return [];
+  const { data, error } = await supabaseAdmin
+    .from("user_roles")
+    .select("user_id, role, company_id, allowed_features")
+    .eq("company_id", companyId)
+    .in("user_id", userIds);
+  if (error) throw new Error(error.message);
+  const staff = new Set((data ?? []).filter((r) => isStaffOf([r], companyId)).map((r) => r.user_id));
+  return [...new Set(userIds)].filter((id) => staff.has(id));
+}
 
 // ----------------------------------------------------------------------
 // listAgendaEvents
@@ -18,16 +49,9 @@ export const listAgendaEvents = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { userId } = context;
-    const { data: roles } = await supabaseAdmin
-      .from("user_roles")
-      .select("role, company_id")
-      .eq("user_id", userId);
-    const isMaster = roles?.some((r) => r.role === "master");
-    const adminEntry = roles?.find((r) => r.role === "admin");
-    const userRole = roles?.[0]?.role;
-    
-    // For non-master, determine company
-    const targetCompany = data.companyId ?? roles?.[0]?.company_id ?? null;
+    const roles = await getCallerRoles(userId);
+    const isMaster = isMasterCaller(roles);
+    const targetCompany = resolveAgendaCompany(roles, data.companyId);
     
     if (!targetCompany && !isMaster) return { events: [] };
 
@@ -48,7 +72,7 @@ export const listAgendaEvents = createServerFn({ method: "POST" })
     // If the user is a technician or standard user, they can only see events where they are a participant or they created it.
     // Admins see all events in their company.
     const filteredEvents = events.filter((e) => {
-      if (isMaster || userRole === "admin") return true;
+      if (isMaster || isAdminOf(roles, targetCompany)) return true;
       if (e.created_by === userId) return true;
       if (e.agenda_event_participants.some((p: any) => p.user_id === userId)) return true;
       return false;
@@ -95,23 +119,17 @@ export const createAgendaEvent = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { userId } = context;
-    const { data: roles } = await supabaseAdmin
-      .from("user_roles")
-      .select("role, company_id")
-      .eq("user_id", userId);
-    
-    const isMaster = roles?.some((r) => r.role === "master");
-    const userRole = roles?.[0]?.role;
-    const targetCompany = data.companyId ?? roles?.[0]?.company_id ?? null;
+    const roles = await getCallerRoles(userId);
+    const targetCompany = resolveAgendaCompany(roles, data.companyId);
 
     if (!targetCompany) throw new Error("Empresa não definida.");
 
     // Validate participants
-    let finalParticipants = data.participants;
-    if (!isMaster && userRole !== "admin") {
-      // Techs/Users can only assign tasks to themselves
-      finalParticipants = [userId];
-    }
+    // Techs/Users can only assign tasks to themselves
+    const finalParticipants =
+      isMasterCaller(roles) || isAdminOf(roles, targetCompany)
+        ? await onlyCompanyStaff(data.participants, targetCompany)
+        : [userId];
 
     const { data: newEvent, error } = await supabaseAdmin
       .from("agenda_events")
@@ -174,17 +192,9 @@ export const updateAgendaEvent = createServerFn({ method: "POST" })
 
     if (!event) throw new Error("Evento não encontrado.");
 
-    const { data: roles } = await supabaseAdmin
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .eq("company_id", event.company_id);
-    
-    const isMaster = (await supabaseAdmin.from("user_roles").select("id").eq("user_id", userId).eq("role", "master").maybeSingle()).data !== null;
-    const isAdmin = roles?.some((r) => r.role === "admin");
-    const userRole = roles?.[0]?.role;
+    const roles = await getCallerRoles(userId);
 
-    if (!isMaster && !isAdmin && event.created_by !== userId) {
+    if (!canManageAgendaEvent(roles, event, userId)) {
       throw new Error("Sem permissão para editar este evento.");
     }
 
@@ -206,10 +216,10 @@ export const updateAgendaEvent = createServerFn({ method: "POST" })
     }
 
     if (data.participants !== undefined) {
-      let finalParticipants = data.participants;
-      if (!isMaster && userRole !== "admin") {
-        finalParticipants = [userId];
-      }
+      const finalParticipants =
+        isMasterCaller(roles) || isAdminOf(roles, event.company_id)
+          ? await onlyCompanyStaff(data.participants, event.company_id)
+          : [userId];
 
       await supabaseAdmin.from("agenda_event_participants").delete().eq("event_id", data.id);
       if (finalParticipants.length > 0) {
@@ -241,16 +251,9 @@ export const deleteAgendaEvent = createServerFn({ method: "POST" })
 
     if (!event) return { ok: true };
 
-    const { data: roles } = await supabaseAdmin
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .eq("company_id", event.company_id);
-    
-    const isMaster = (await supabaseAdmin.from("user_roles").select("id").eq("user_id", userId).eq("role", "master").maybeSingle()).data !== null;
-    const isAdmin = roles?.some((r) => r.role === "admin");
+    const roles = await getCallerRoles(userId);
 
-    if (!isMaster && !isAdmin && event.created_by !== userId) {
+    if (!canManageAgendaEvent(roles, event, userId)) {
       throw new Error("Sem permissão para excluir este evento.");
     }
 
@@ -291,16 +294,10 @@ export const toggleTaskCompletion = createServerFn({ method: "POST" })
       .eq("id", data.eventId)
       .maybeSingle();
       
-    const { data: roles } = await supabaseAdmin
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .eq("company_id", ev?.company_id);
+    if (!ev) throw new Error("Tarefa não encontrada.");
 
-    const isMaster = (await supabaseAdmin.from("user_roles").select("id").eq("user_id", userId).eq("role", "master").maybeSingle()).data !== null;
-    const isAdmin = roles?.some((r) => r.role === "admin");
-
-    if (!parts && ev?.created_by !== userId && !isAdmin && !isMaster) {
+    const roles = await getCallerRoles(userId);
+    if (!canCompleteAgendaTask(roles, ev, userId, Boolean(parts))) {
       throw new Error("Sem permissão para alterar o status desta tarefa.");
     }
 
