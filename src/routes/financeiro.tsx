@@ -30,7 +30,7 @@ export const Route = createFileRoute("/financeiro")({ component: Financeiro });
 function Financeiro() {
   const accessFn = useServerFn(getMyAccess);
   const { data: access } = useQuery({ queryKey: ["my-access"], queryFn: () => accessFn() });
-  const { isTechnician, isAdmin } = useAccess();
+  const { isTechnician } = useAccess();
 
   if (access?.isMaster) {
     return <MasterFinanceiro />;
@@ -43,12 +43,12 @@ function Financeiro() {
         <p className="mt-1 text-sm text-muted-foreground">Controle de pagamentos recebidos dos clientes e pagos aos técnicos</p>
       </header>
 
-      <Tabs defaultValue={!isAdmin ? "tecnicos" : "clientes"} className="space-y-4">
+      <Tabs defaultValue={isTechnician ? "tecnicos" : "clientes"} className="space-y-4">
         <TabsList>
-          {isAdmin && <TabsTrigger value="clientes" className="gap-2"><Users className="h-4 w-4" /> Clientes</TabsTrigger>}
+          {!isTechnician && <TabsTrigger value="clientes" className="gap-2"><Users className="h-4 w-4" /> Clientes</TabsTrigger>}
           <TabsTrigger value="tecnicos" className="gap-2"><HardHat className="h-4 w-4" /> Técnicos</TabsTrigger>
         </TabsList>
-        {isAdmin && <TabsContent value="clientes"><ClientFinance /></TabsContent>}
+        {!isTechnician && <TabsContent value="clientes"><ClientFinance /></TabsContent>}
         <TabsContent value="tecnicos"><TechnicianFinance /></TabsContent>
       </Tabs>
     </div>
@@ -621,8 +621,9 @@ function TechnicianOsTab() {
                           <td className="p-2 text-center">
                             <Checkbox
                               checked={paid}
+                              disabled={isTechnician}
                               onCheckedChange={() => togglePaid(r.id, t.total)}
-                              aria-label="Marcar como pago"
+                              aria-label={isTechnician ? "Situação do pagamento" : "Marcar como pago"}
                             />
                           </td>
                         </tr>

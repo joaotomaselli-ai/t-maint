@@ -10,6 +10,7 @@ import { reportTotalsWithSessions, technicianPayForReport, fmtHours, type Servic
 import { useOSStatus, type ServiceReportStatus, type ServiceReportPriority } from "@/hooks/use-os-status";
 import { useMoney } from "@/hooks/use-money-visibility";
 import { useAccess } from "@/hooks/use-access";
+import { hasFeatureAccess } from "@/lib/features";
 import { useAuth } from "@/hooks/use-auth";
 import { MasterPanel } from "@/components/MasterPanel";
 import { 
@@ -63,7 +64,12 @@ function CompanyDashboard() {
   const { payments: clientPayments } = useClientPayments();
   const { getStatus, getPriority, updateStatus } = useOSStatus();
   const money = useMoney();
-  const { isTechnician, isAdmin, planType } = useAccess();
+  const access = useAccess();
+  const { isTechnician, planType } = access;
+  const canCreateOS = hasFeatureAccess(access, "atividades");
+  const canQuote = hasFeatureAccess(access, "orcamentos");
+  // Valores da empresa: só para quem tem o Financeiro. O técnico vê os próprios ganhos.
+  const seesCompanyMoney = !isTechnician && hasFeatureAccess(access, "financeiro");
   const { user } = useAuth();
   
   const [viewMode, setViewMode] = useState<"standard" | "pending_queue">("standard");
@@ -105,7 +111,7 @@ function CompanyDashboard() {
           const sess = sessions.filter((s) => s.activityId === r.id);
           const acts = activityTechnicians.filter((a) => a.activityId === r.id);
           const c = clientMap.get(r.clientId);
-          const t = !isAdmin
+          const t = isTechnician
             ? technicianPayForReport(r, sess, technicians.find((tc) => tc.id === myTechId), acts)
             : reportTotalsWithSessions(r, sess, c);
           acc.hours += t.totalHours;
@@ -115,7 +121,7 @@ function CompanyDashboard() {
         },
         { hours: 0, value: 0, km: 0 },
       ),
-    [sessions, activityTechnicians, clientMap, isAdmin, myTechId, technicians],
+    [sessions, activityTechnicians, clientMap, isTechnician, myTechId, technicians],
   );
 
   const prevMonthReports = useMemo(() => {
@@ -153,7 +159,7 @@ function CompanyDashboard() {
   }, [reports, getStatus, getPriority, clientPayments, sessions, clientMap]);
 
   const actionTotal =
-    actions.critical.length + actions.aging.length + actions.unsigned.length + (isAdmin ? actions.receivable.length : 0);
+    actions.critical.length + actions.aging.length + actions.unsigned.length + (seesCompanyMoney ? actions.receivable.length : 0);
 
   // 6-month historical calculations for productivity graph (Real DB aggregation)
   const monthlyHistory = useMemo(() => {
@@ -178,7 +184,7 @@ function CompanyDashboard() {
         const sess = sessions.filter((s) => s.activityId === r.id);
         const acts = activityTechnicians.filter((a) => a.activityId === r.id);
         const c = clientMap.get(r.clientId);
-        const t = !isAdmin
+        const t = isTechnician
           ? technicianPayForReport(r, sess, technicians.find((tc) => tc.id === myTechId), acts)
           : reportTotalsWithSessions(r, sess, c);
         totalMonthHours += t.totalHours;
@@ -192,7 +198,7 @@ function CompanyDashboard() {
     }
 
     return result;
-  }, [reports, sessions, activityTechnicians, clientMap, isAdmin, myTechId, technicians]);
+  }, [reports, sessions, activityTechnicians, clientMap, isTechnician, myTechId, technicians]);
 
   // Machine / Demand distribution calculated directly from real database records
   const categoryBreakdown = useMemo(() => {
@@ -245,16 +251,20 @@ function CompanyDashboard() {
               <span className="rounded bg-muted px-1.5 font-mono text-xs text-foreground">{pendingReports.length}</span>
             )}
           </Button>
-          <Button variant="outline" asChild className="gap-2">
-            <Link to="/orcamentos">
-              <Calculator aria-hidden="true" className="text-muted-foreground" /> Novo orçamento
-            </Link>
-          </Button>
-          <Button asChild className="gap-2">
-            <Link to="/atividades">
-              <Plus aria-hidden="true" /> Nova OS
-            </Link>
-          </Button>
+          {canQuote && (
+            <Button variant="outline" asChild className="gap-2">
+              <Link to="/orcamentos">
+                <Calculator aria-hidden="true" className="text-muted-foreground" /> Novo orçamento
+              </Link>
+            </Button>
+          )}
+          {canCreateOS && (
+            <Button asChild className="gap-2">
+              <Link to="/atividades">
+                <Plus aria-hidden="true" /> Nova OS
+              </Link>
+            </Button>
+          )}
         </div>
       </header>
 
@@ -288,7 +298,7 @@ function CompanyDashboard() {
             hint={actions.unsigned.length > 0 ? "Laudo sem aceite formal do cliente" : "Todos os laudos assinados"}
             to="/atividades"
           />
-          {isAdmin && (
+          {seesCompanyMoney && (
             <ActionTile
               tone="neutral"
               count={actions.receivable.length}
@@ -327,13 +337,15 @@ function CompanyDashboard() {
             deltaLabel={`${Math.round(prevStats.km)} km no mês anterior`}
             neutralDelta
           />
-          <KpiCard
-            label={isAdmin ? "Faturamento" : "Ganhos"}
-            value={money(stats.value)}
-            delta={stats.value - prevStats.value}
-            deltaFormat={(d) => money(Math.abs(d))}
-            deltaLabel={`${money(prevStats.value)} no mês anterior`}
-          />
+          {(isTechnician || seesCompanyMoney) && (
+            <KpiCard
+              label={isTechnician ? "Ganhos" : "Faturamento"}
+              value={money(stats.value)}
+              delta={stats.value - prevStats.value}
+              deltaFormat={(d) => money(Math.abs(d))}
+              deltaLabel={`${money(prevStats.value)} no mês anterior`}
+            />
+          )}
         </div>
       </section>
 

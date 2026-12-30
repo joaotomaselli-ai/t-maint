@@ -13,6 +13,36 @@ export const ALL_FEATURES = [
 
 export type FeatureKey = (typeof ALL_FEATURES)[number]["key"];
 
+/**
+ * Funções que o administrador marca em um login. "machine_qr" e "portal_cliente"
+ * são recursos do plano, sem tela própria, e por isso não entram na lista.
+ */
+export const LOGIN_FEATURES = ALL_FEATURES.filter((f) => f.key !== "machine_qr" && f.key !== "portal_cliente");
+
+export interface FeatureSubject {
+  role?: string | null;
+  isMaster?: boolean;
+  isAdmin?: boolean;
+  isClient?: boolean;
+  allowedFeatures?: string[] | null;
+}
+
+/**
+ * Regra única de acesso por aba. O banco aplica a mesma regra em public.has_feature():
+ * ao mudar uma, mude a outra. O plano contratado é conferido à parte.
+ */
+export function hasFeatureAccess(s: FeatureSubject, key: FeatureKey): boolean {
+  if (s.isMaster || s.isAdmin || s.role === "master" || s.role === "admin") return true;
+  const list = s.allowedFeatures ?? null;
+  if (s.isClient || s.role === "client" || list?.some((f) => f === "client_portal" || f.startsWith("client_id:"))) return false;
+  if (s.role === "technician") {
+    if (key === "atividades" || key === "relatorios") return true;
+    if (key === "clientes" || key === "tecnicos") return false;
+    return list?.includes(key) ?? false;
+  }
+  return list === null || list.includes(key);
+}
+
 export type PlanType = "basic" | "pro" | "elite" | "elite_pro" | "master";
 
 export interface PlanConfig {

@@ -20,7 +20,7 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/relatorios")({ component: Relatorios });
 
 function Relatorios() {
-  const { isAdmin } = useAccess();
+  const { isTechnician } = useAccess();
 
   return (
     <div className="space-y-6">
@@ -29,12 +29,12 @@ function Relatorios() {
         <p className="mt-1 text-sm text-muted-foreground">Gere relatórios consolidados em PDF</p>
       </header>
 
-      <Tabs defaultValue={!isAdmin ? "tecnicos" : "clientes"} className="space-y-4">
+      <Tabs defaultValue={isTechnician ? "tecnicos" : "clientes"} className="space-y-4">
         <TabsList>
-          {isAdmin && <TabsTrigger value="clientes" className="gap-2"><Users className="h-4 w-4" /> Clientes</TabsTrigger>}
+          {!isTechnician && <TabsTrigger value="clientes" className="gap-2"><Users className="h-4 w-4" /> Clientes</TabsTrigger>}
           <TabsTrigger value="tecnicos" className="gap-2"><HardHat className="h-4 w-4" /> Técnicos</TabsTrigger>
         </TabsList>
-        {isAdmin && <TabsContent value="clientes"><ClientReport /></TabsContent>}
+        {!isTechnician && <TabsContent value="clientes"><ClientReport /></TabsContent>}
         <TabsContent value="tecnicos"><TechnicianReport /></TabsContent>
       </Tabs>
     </div>

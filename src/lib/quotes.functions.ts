@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { hasFeatureAccess } from "@/lib/features";
 
 export type CommercialQuoteStatus = "draft" | "sent" | "negotiating" | "approved" | "rejected" | "expired";
 
@@ -52,10 +53,14 @@ export type CommercialQuote = {
 
 async function getCallerCompany(userId: string) {
   const { data: role } = await (supabaseAdmin as any).from("user_roles")
-    .select("company_id, role")
+    .select("company_id, role, allowed_features")
     .eq("user_id", userId)
     .maybeSingle();
   if (!role?.company_id) throw new Error("Empresa não vinculada ao usuário.");
+  // Estas funções usam a chave de serviço, que ignora as regras do banco: a aba é conferida aqui.
+  if (!hasFeatureAccess({ role: role.role, allowedFeatures: role.allowed_features }, "orcamentos")) {
+    throw new Error("Seu login não tem acesso aos orçamentos.");
+  }
   return { companyId: role.company_id, role: role.role };
 }
 
