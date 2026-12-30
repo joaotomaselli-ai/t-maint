@@ -20,6 +20,8 @@ import {
   type CommercialQuote, type CommercialQuoteItem, type CommercialQuoteStatus
 } from "@/lib/quotes.functions";
 import { useClients, useSettings, useCompanySettings, useTechnicians, useReports, useInventory } from "@/hooks/use-data";
+import { usePartMargin } from "@/hooks/use-parts";
+import { suggestedPrice } from "@/lib/parts";
 import { useAccess } from "@/hooks/use-access";
 import { useMoney } from "@/hooks/use-money-visibility";
 import { fmtCurrency } from "@/lib/api";
@@ -52,7 +54,9 @@ function OrcamentosPage() {
   const { clients } = useClients();
   const { technicians } = useTechnicians();
   const { reports } = useReports();
-  const { items: inventoryItems } = useInventory();
+  const { items: allInventoryItems } = useInventory();
+  const inventoryItems = allInventoryItems.filter(i => !i.archivedAt);
+  const { marginPct } = usePartMargin();
   const { settings } = useSettings();
   const { companySettings } = useCompanySettings();
 
@@ -154,7 +158,7 @@ function OrcamentosPage() {
       setNewItemName(inv.name);
       setNewItemDesc(inv.description || `Código: ${inv.sku || "—"}`);
       setNewItemUnit(inv.unit || "Un");
-      setNewItemPrice(Number(inv.averageCost || 0) * 1.3); // Sugere margem ou preço base
+      setNewItemPrice(suggestedPrice(Number(inv.averageCost || 0), marginPct));
     }
   };
 

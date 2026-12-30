@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
 import { useInventory, useReports } from "@/hooks/use-data";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuthorName } from "@/hooks/use-parts";
 import { useQuery } from "@tanstack/react-query";
 import { listInventoryMovements } from "@/lib/api";
 import { useAccess } from "@/hooks/use-access";
@@ -9,8 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowLeft, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Printer, Edit, Trash2 , Loader2} from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ArrowLeft, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Printer, Edit, Trash2, Loader2, ClipboardCheck, Undo2, Archive, ArchiveRestore } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
@@ -24,9 +24,10 @@ export const Route = createFileRoute("/estoque/$itemId")({
 function EstoqueItemPage() {
   const { itemId } = Route.useParams();
   const navigate = useNavigate();
-  const { planType, isAdmin } = useAccess();
-  const { items, upsertItem, deleteItem, createMovement } = useInventory();
+  const { planType, isAdmin, isTechnician } = useAccess();
+  const { items, upsertItem, deleteItem, createMovement, reverseMovement, adjustCount } = useInventory();
   const { reports } = useReports();
+  const authorName = useAuthorName();
   
   const item = useMemo(() => items.find(i => i.id === itemId), [items, itemId]);
   
@@ -37,6 +38,12 @@ function EstoqueItemPage() {
   });
   
   const movements = movQuery.data ?? [];
+  const reversedIds = useMemo(() => new Set((movQuery.data ?? []).map(m => m.reversalOf).filter(Boolean)), [movQuery.data]);
+  const orderNumbers = useMemo(() => new Map(reports.map(r => [r.id, r.orderNumber])), [reports]);
+
+  // Correção em aberto: contagem física ou estorno de uma movimentação.
+  const [fix, setFix] = useState<{ kind: "count" } | { kind: "reverse"; movementId: string; label: string } | null>(null);
+  const [fixData, setFixData] = useState({ counted: "", reason: "" });
 
   const [isMoveOpen, setIsMoveOpen] = useState<"IN" | "OUT" | null>(null);
   const [moveData, setMoveData] = useState({ quantity: "", unitCost: "", reason: "", activityId: "none" });
@@ -53,7 +60,8 @@ function EstoqueItemPage() {
     );
   }
 
-  const isLow = item.minQuantity != null && item.currentQuantity <= item.minQuantity;
+  const isNegative = item.currentQuantity < 0;
+  const isLow = isNegative || item.minQuantity != null && item.currentQuantity <= item.minQuantity;
 
   const handleMovement = (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,7 +71,7 @@ function EstoqueItemPage() {
       return;
     }
     if (isMoveOpen === "OUT" && qty > item.currentQuantity) {
-      toast.error("Quantidade insuficiente no estoque!");
+      toast.error("Saldo insuficiente. Se a prateleira tem mais do que o sistema mostra, use “Ajustar contagem”.");
       return;
     }
 
@@ -79,9 +87,37 @@ function EstoqueItemPage() {
         toast.success("Movimentação registrada!");
         setIsMoveOpen(null);
         setMoveData({ quantity: "", unitCost: "", reason: "", activityId: "none" });
-        movQuery.refetch();
       },
       onError: (err: any) => toast.error(err.message)
+    });
+  };
+
+  const closeFix = () => {
+    setFix(null);
+    setFixData({ counted: "", reason: "" });
+  };
+
+  const handleFix = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fix) return;
+    const callbacks = {
+      onSuccess: () => {
+        toast.success(fix.kind === "count" ? "Contagem ajustada!" : "Movimentação estornada!");
+        closeFix();
+      },
+      onError: (err: any) => toast.error(err.message),
+    };
+    if (fix.kind === "count") {
+      adjustCount.mutate({ itemId: item.id, counted: Number(fixData.counted), reason: fixData.reason }, callbacks);
+    } else {
+      reverseMovement.mutate({ movementId: fix.movementId, reason: fixData.reason }, callbacks);
+    }
+  };
+
+  const setArchived = (archived: boolean) => {
+    upsertItem.mutate({ id: item.id, archivedAt: archived ? new Date().toISOString() : null }, {
+      onSuccess: () => toast.success(archived ? "Material arquivado." : "Material reativado."),
+      onError: (err: any) => toast.error(err.message),
     });
   };
 
@@ -147,7 +183,7 @@ function EstoqueItemPage() {
             {item.name}
             {isLow && <AlertTriangle className="h-5 w-5 text-destructive"  />}
           </h1>
-          <p className="text-muted-foreground">{item.sku ? `SKU: ${item.sku}` : "Sem código"} • {item.location || "Sem local"}</p>
+          <p className="text-muted-foreground">{item.sku ? `SKU: ${item.sku}` : "Sem código"} • {item.location || "Sem local"}{item.archivedAt ? " • Arquivado" : ""}</p>
         </div>
         {isAdmin && (
           <Button variant="outline" size="sm" onClick={() => {
@@ -171,31 +207,35 @@ function EstoqueItemPage() {
             <Card className="flex-1">
               <CardContent className="p-6 text-center">
                 <p className="text-sm text-muted-foreground mb-1">Quantidade em Estoque</p>
-                <p className="text-4xl font-bold" style={{ color: isLow ? "red" : "inherit" }}>
+                <p className="text-4xl font-bold" style={{ color: isLow ? "var(--destructive)" : "inherit" }}>
                   {item.currentQuantity} <span className="text-lg font-normal text-muted-foreground">{item.unit}</span>
                 </p>
                 {item.minQuantity != null && (
                   <p className="text-xs text-muted-foreground mt-2">Mínimo: {item.minQuantity} {item.unit}</p>
                 )}
+                {isNegative && <p className="mt-2 text-xs font-medium text-destructive">Conferir estoque: saiu mais do que havia no sistema</p>}
               </CardContent>
             </Card>
-            <Card className="flex-1">
+            {!isTechnician && <Card className="flex-1">
               <CardContent className="p-6 text-center">
                 <p className="text-sm text-muted-foreground mb-1">Custo Médio Unitário</p>
                 <p className="text-3xl font-bold">
                   {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(item.averageCost)}
                 </p>
                 <p className="text-xs text-muted-foreground mt-2">
-                  Total investido: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(item.averageCost * item.currentQuantity)}
+                  Total investido: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(item.averageCost * Math.max(0, item.currentQuantity))}
                 </p>
               </CardContent>
-            </Card>
+            </Card>}
           </div>
 
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardHeader className="flex flex-col gap-3 space-y-0 pb-2 sm:flex-row sm:items-center sm:justify-between">
               <CardTitle>Histórico de Movimentações</CardTitle>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => setFix({ kind: "count" })}>
+                  <ClipboardCheck className="h-4 w-4 mr-2" /> Ajustar contagem
+                </Button>
                 <Button size="sm" variant="outline" className="text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200" onClick={() => setIsMoveOpen("IN")}>
                   <ArrowDownToLine className="h-4 w-4 mr-2" /> Entrada
                 </Button>
@@ -209,21 +249,35 @@ function EstoqueItemPage() {
                 <div className="space-y-4 mt-4">
                   {movements.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">Nenhuma movimentação registrada.</p>}
                   {movements.map((m: any) => (
-                    <div key={m.id} className="flex justify-between items-center py-2 border-b last:border-0">
+                    <div key={m.id} className="flex justify-between items-center gap-3 py-2 border-b last:border-0">
                       <div className="flex items-center gap-3">
                         <div className={`p-2 rounded-full ${m.type === 'IN' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
                           {m.type === 'IN' ? <ArrowDownToLine className="h-4 w-4" /> : <ArrowUpFromLine className="h-4 w-4" />}
                         </div>
                         <div>
-                          <p className="text-sm font-medium">{m.reason || (m.type === 'IN' ? 'Entrada' : 'Saída')}</p>
-                          <p className="text-xs text-muted-foreground">{format(new Date(m.createdAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}</p>
+                          <p className={`text-sm font-medium ${reversedIds.has(m.id) ? "text-muted-foreground line-through" : ""}`}>{m.reason || (m.type === 'IN' ? 'Entrada' : 'Saída')}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {format(new Date(m.createdAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+                            {" · "}{authorName(m.userId)}
+                            {m.kind !== "os" && m.activityId && orderNumbers.get(m.activityId) && ` · OS #${orderNumbers.get(m.activityId)}`}
+                            {reversedIds.has(m.id) && " · Estornada"}
+                          </p>
+                          {m.kind !== "os" && m.kind !== "estorno" && !reversedIds.has(m.id) && (
+                            <button
+                              type="button"
+                              onClick={() => setFix({ kind: "reverse", movementId: m.id, label: `${m.type === "IN" ? "Entrada" : "Saída"} de ${m.quantity} ${item.unit}` })}
+                              className="mt-1 inline-flex min-h-8 items-center gap-1 text-xs text-primary hover:underline"
+                            >
+                              <Undo2 aria-hidden="true" className="h-3 w-3" /> Estornar
+                            </button>
+                          )}
                         </div>
                       </div>
                       <div className="text-right">
                         <p className={`font-medium ${m.type === 'IN' ? 'text-green-600' : 'text-amber-600'}`}>
                           {m.type === 'IN' ? '+' : '-'}{m.quantity} {item.unit}
                         </p>
-                        {m.type === 'IN' && m.unitCost > 0 && (
+                        {!isTechnician && m.type === 'IN' && m.unitCost > 0 && (
                           <p className="text-xs text-muted-foreground">{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(m.unitCost)} / un</p>
                         )}
                       </div>
@@ -252,20 +306,28 @@ function EstoqueItemPage() {
           </Card>
 
           {isAdmin && (
-            <Card className="border-destructive/20">
+            <Card>
               <CardHeader>
-                <CardTitle className="text-destructive text-base">Zona de Perigo</CardTitle>
+                <CardTitle className="text-base">{movements.length > 0 ? "Arquivar material" : "Excluir material"}</CardTitle>
               </CardHeader>
               <CardContent>
-                <Button variant="destructive" className="w-full gap-2" onClick={() => {
-                  if (confirm("Tem certeza que deseja excluir este item e todo o seu histórico de movimentações?")) {
+                {movements.length > 0 || item.archivedAt ? <>
+                  <p className="mb-3 text-sm text-muted-foreground">
+                    {item.archivedAt ? "Este material não aparece mais na lista nem nas OS." : "Sai da lista e das OS, mas o histórico fica guardado."}
+                  </p>
+                  <Button variant="outline" className="w-full gap-2" disabled={upsertItem.isPending} onClick={() => setArchived(!item.archivedAt)}>
+                    {item.archivedAt ? <><ArchiveRestore className="h-4 w-4" /> Reativar</> : <><Archive className="h-4 w-4" /> Arquivar</>}
+                  </Button>
+                </> : <Button variant="destructive" className="w-full gap-2" onClick={() => {
+                  if (confirm("Excluir este material? Ele ainda não tem nenhuma movimentação.")) {
                     deleteItem.mutate(item.id, {
-                      onSuccess: () => navigate({ to: "/estoque" })
+                      onSuccess: () => navigate({ to: "/estoque" }),
+                      onError: (err: any) => toast.error(err.message),
                     });
                   }
                 }}>
                   <Trash2 className="h-4 w-4" /> Excluir Item
-                </Button>
+                </Button>}
               </CardContent>
             </Card>
           )}
@@ -316,6 +378,39 @@ function EstoqueItemPage() {
               <Button type="button" variant="outline" onClick={() => setIsMoveOpen(null)}>Cancelar</Button>
               <Button type="submit" disabled={createMovement.isPending}>
                 Registrar {isMoveOpen === "IN" ? "Entrada" : "Saída"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!fix} onOpenChange={(op) => !op && closeFix()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{fix?.kind === "reverse" ? "Estornar movimentação" : "Ajustar contagem"}</DialogTitle>
+            <DialogDescription>
+              {fix?.kind === "reverse"
+                ? `${fix.label}. O registro original continua no histórico e o saldo é corrigido.`
+                : `O sistema mostra ${item.currentQuantity} ${item.unit}. Informe o que há na prateleira e a diferença fica registrada.`}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleFix} className="space-y-4 pt-2">
+            {fix?.kind === "count" && (
+              <div className="grid gap-2">
+                <Label htmlFor="fix-counted">Quantidade contada ({item.unit}) *</Label>
+                <Input id="fix-counted" type="number" step="0.01" min="0" required value={fixData.counted} onChange={e => setFixData({ ...fixData, counted: e.target.value })} />
+              </div>
+            )}
+            <div className="grid gap-2">
+              <Label htmlFor="fix-reason">Motivo {fix?.kind === "reverse" ? "*" : "(opcional)"}</Label>
+              <Input id="fix-reason" required={fix?.kind === "reverse"} value={fixData.reason} onChange={e => setFixData({ ...fixData, reason: e.target.value })}
+                placeholder={fix?.kind === "reverse" ? "Ex: quantidade digitada errada" : "Ex: inventário de dezembro"} />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={closeFix}>Cancelar</Button>
+              <Button type="submit" disabled={adjustCount.isPending || reverseMovement.isPending}>
+                {(adjustCount.isPending || reverseMovement.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {fix?.kind === "reverse" ? "Estornar" : "Ajustar"}
               </Button>
             </div>
           </form>

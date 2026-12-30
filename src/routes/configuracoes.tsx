@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
 import { UsersManager } from "@/components/UsersManager";
 import { CompressOldImages } from "@/components/CompressOldImages";
+import { PartMarginCard } from "@/components/parts/PartMarginCard";
 import { toast } from "sonner";
 import { LogOut, ImagePlus, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -70,7 +71,7 @@ function Configuracoes() {
           <TabsTrigger value="conta">Conta</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="empresa" className="mt-4">
+        <TabsContent value="empresa" className="mt-4 space-y-6">
           <Card>
             <CardHeader><CardTitle>Dados da empresa / técnico</CardTitle></CardHeader>
             <CardContent className="grid gap-4">
@@ -129,6 +130,7 @@ function Configuracoes() {
               </div>
             </CardContent>
           </Card>
+          {canManageUsers && <PartMarginCard />}
         </TabsContent>
 
         {canManageUsers && (

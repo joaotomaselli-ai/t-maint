@@ -14,9 +14,9 @@ import {
   type TechnicianMonthlyClosure,
   listRequisitions, updateRequisition, listQuotes, addQuote, deleteQuote, createAvulsaRequisition, deleteRequisition,
   listInventoryItems, upsertInventoryItem, deleteInventoryItem,
-  listInventoryMovements, createInventoryMovement,
+  createInventoryMovement, reverseInventoryMovement, adjustInventoryCount,
   type Requisition, type RequisitionQuote, type RequisitionStatus,
-  type InventoryItem, type InventoryMovement,
+  type InventoryItemInput, type InventoryMovement,
 } from "@/lib/api";
 import { getCompanyProfileData } from "@/lib/admin.functions";
 import { listAgendaEvents, createAgendaEvent, updateAgendaEvent, deleteAgendaEvent, toggleTaskCompletion } from "@/lib/agenda.functions";
@@ -337,13 +337,15 @@ export function useInventory() {
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["inventory_items", companyId] });
+    qc.invalidateQueries({ queryKey: ["inventory_movements"] });
+    qc.invalidateQueries({ queryKey: ["stock_for_os"] });
   };
 
   return {
     items: itemsQuery.data ?? [],
     isLoading: itemsQuery.isLoading,
     upsertItem: useMutation({
-      mutationFn: (item: Partial<InventoryItem>) => upsertInventoryItem({ ...item, companyId: companyId! }),
+      mutationFn: (item: InventoryItemInput) => upsertInventoryItem({ ...item, companyId: companyId! }),
       onSuccess: invalidate,
     }),
     deleteItem: useMutation({
@@ -351,10 +353,18 @@ export function useInventory() {
       onSuccess: invalidate,
     }),
     createMovement: useMutation({
-      mutationFn: (movement: Omit<InventoryMovement, "id" | "createdAt" | "totalCost" | "companyId" | "userId"> & { skipItemUpdate?: boolean }) => 
-        createInventoryMovement({ ...movement, companyId: companyId!, userId: user!.id }, movement.skipItemUpdate),
+      mutationFn: (movement: Omit<InventoryMovement, "id" | "createdAt" | "totalCost" | "companyId" | "userId" | "kind" | "reversalOf">) =>
+        createInventoryMovement({ ...movement, companyId: companyId!, userId: user!.id }),
       onSuccess: invalidate,
-    })
+    }),
+    reverseMovement: useMutation({
+      mutationFn: (v: { movementId: string; reason: string }) => reverseInventoryMovement(v.movementId, v.reason),
+      onSuccess: invalidate,
+    }),
+    adjustCount: useMutation({
+      mutationFn: (v: { itemId: string; counted: number; reason: string }) => adjustInventoryCount(v.itemId, v.counted, v.reason),
+      onSuccess: invalidate,
+    }),
   };
 }
 

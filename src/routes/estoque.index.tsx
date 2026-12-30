@@ -16,8 +16,12 @@ export const Route = createFileRoute("/estoque/")({
 });
 
 function EstoquePage() {
-  const { planType } = useAccess();
-  const { items, isLoading, upsertItem, createMovement } = useInventory();
+  const { planType, isTechnician } = useAccess();
+  const { items: allItems, isLoading, upsertItem, createMovement } = useInventory();
+  const [showArchived, setShowArchived] = useState(false);
+  const archivedCount = allItems.filter(i => i.archivedAt).length;
+  const items = allItems.filter(i => !!i.archivedAt === showArchived);
+  const toCheck = allItems.filter(i => !i.archivedAt && i.currentQuantity < 0).length;
   const navigate = useNavigate();
   
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -53,18 +57,12 @@ function EstoquePage() {
         location: newItem.location || null,
         minQuantity: newItem.minQuantity ? Number(newItem.minQuantity) : null,
         qrCodeValue: `EST-${Date.now()}`,
-        currentQuantity: initQty,
-        averageCost: initCost
       });
 
       const url = `${window.location.origin}/estoque/${data.id}`;
       await upsertItem.mutateAsync({ 
         id: data.id, 
-        name: data.name,
-        unit: data.unit,
         qrCodeValue: url,
-        currentQuantity: initQty,
-        averageCost: initCost
       });
       
       if (initQty > 0) {
@@ -75,7 +73,6 @@ function EstoquePage() {
           unitCost: initCost,
           reason: "Estoque Inicial",
           activityId: null,
-          skipItemUpdate: true
         });
       }
       
@@ -106,6 +103,22 @@ function EstoquePage() {
         </Button>
       </header>
 
+      {toCheck > 0 && !showArchived && (
+        <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+          <p>
+            <strong className="font-semibold">Conferir estoque:</strong> {toCheck === 1 ? "1 material está" : `${toCheck} materiais estão`} com saldo negativo.
+            Conte a prateleira e use “Ajustar contagem” no material.
+          </p>
+        </div>
+      )}
+
+      {(archivedCount > 0 || showArchived) && (
+        <Button variant="ghost" size="sm" onClick={() => setShowArchived(v => !v)}>
+          {showArchived ? "Voltar aos materiais ativos" : `Ver arquivados (${archivedCount})`}
+        </Button>
+      )}
+
       {isLoading ? (
         <div className="animate-pulse space-y-4">
           <div className="h-32 bg-slate-100 rounded-lg border"></div>
@@ -114,10 +127,11 @@ function EstoquePage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {items.length === 0 && (
-            <p className="text-muted-foreground py-8 text-center col-span-full">Nenhum material cadastrado.</p>
+            <p className="text-muted-foreground py-8 text-center col-span-full">{showArchived ? "Nenhum material arquivado." : "Nenhum material cadastrado."}</p>
           )}
           {items.map(item => {
-            const isLow = item.minQuantity != null && item.currentQuantity <= item.minQuantity;
+            const isNegative = item.currentQuantity < 0;
+            const isLow = isNegative || item.minQuantity != null && item.currentQuantity <= item.minQuantity;
             return (
               <Link key={item.id} to="/estoque/$itemId" params={{ itemId: item.id }} className="block focus:outline-none">
                 <Card className="cursor-pointer hover:border-primary/50 transition-colors h-full">
@@ -130,6 +144,7 @@ function EstoquePage() {
                       </div>
                       <p className="text-sm text-muted-foreground">{item.sku ? `SKU: ${item.sku}` : "Sem código"}</p>
                       <p className="text-sm text-muted-foreground">Local: {item.location || "Não informado"}</p>
+                      {isNegative && <p className="text-xs font-medium text-destructive">Conferir estoque</p>}
                     </div>
                     {item.qrCodeValue && (
                       <div className="p-1 bg-white border rounded shrink-0">
@@ -140,16 +155,18 @@ function EstoquePage() {
                   <div className="mt-4 pt-4 border-t flex justify-between items-center">
                     <div>
                       <p className="text-sm text-muted-foreground">Quantidade</p>
-                      <p className="font-medium text-lg" style={{ color: isLow ? "red" : "inherit" }}>
+                      <p className="font-medium text-lg" style={{ color: isLow ? "var(--destructive)" : "inherit" }}>
                         {item.currentQuantity} <span className="text-sm font-normal text-muted-foreground">{item.unit}</span>
                       </p>
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm text-muted-foreground">Custo Médio</p>
-                      <p className="font-medium">
-                        {item.averageCost > 0 ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(item.averageCost) : "-"}
-                      </p>
-                    </div>
+                    {!isTechnician && (
+                      <div className="text-right">
+                        <p className="text-sm text-muted-foreground">Custo Médio</p>
+                        <p className="font-medium">
+                          {item.averageCost > 0 ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(item.averageCost) : "-"}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>
