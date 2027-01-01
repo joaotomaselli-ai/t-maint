@@ -193,6 +193,7 @@ function ReportItem({ report: r }: { report: PublicMachineReport }) {
                   {Number(m.quantity).toLocaleString("pt-BR")} {m.unit}
                 </span>{" "}
                 {m.name}
+                {m.source === "cliente" && <span className="text-muted-foreground"> (fornecida pelo cliente)</span>}
               </li>
             ))}
           </ul>

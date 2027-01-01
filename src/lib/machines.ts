@@ -177,7 +177,7 @@ export type PublicMachineReport = {
   description: string;
   summary: string;
   technician: string;
-  materials: { name: string; quantity: number; unit: string }[];
+  materials: { name: string; quantity: number; unit: string; source?: "estoque" | "compra" | "cliente" }[];
   requisitions: { description: string; status: string }[];
 };
 

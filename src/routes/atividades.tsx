@@ -16,6 +16,8 @@ import { useAccess } from "@/hooks/use-access";
 import { ClientPortalDashboard } from "@/components/ClientPortalDashboard";
 import { MachineQRModal } from "@/components/machines/MachineQRModal";
 import { MachinePicker } from "@/components/machines/MachinePicker";
+import { ReportPartsSection } from "@/components/parts/ReportPartsSection";
+import { confirmCloseWithParts } from "@/lib/parts";
 import { useMachines } from "@/hooks/use-machines";
 import { machineLabel, type Machine } from "@/lib/machines";
 import { Copy } from "lucide-react";
@@ -284,6 +286,7 @@ function Atividades() {
     try {
       isSavingRef.current = true;
       setIsSaving(true);
+      if (editing.id && formStatus === "fechada" && getStatus(editing.id) !== "fechada" && !(await confirmCloseWithParts(editing.id))) return;
       let activityId = editing.id;
       const firstTech = editingExtras.activityTechnicians[0];
       const techName = editing.type === "preventiva"
@@ -530,11 +533,12 @@ function Atividades() {
                         
                         <Select
                           value={currentStatus}
-                          onValueChange={(val) => {
+                          onValueChange={async (val) => {
                             if (val === "fechada" && !isAdmin && !isMaster) {
                               toast.error("Somente administradores podem fechar a Ordem de Serviço.");
                               return;
                             }
+                            if (val === "fechada" && !(await confirmCloseWithParts(r.id))) return;
                             updateStatus.mutate({ activityId: r.id, status: val as ServiceReportStatus });
                           }}
                         >
@@ -1242,6 +1246,14 @@ function ActivityDialog({ open, onOpenChange, editing, setEditing, extras, setEx
               kinds={[["future_replacements", "Anexos"]]}
             />
           </div>
+
+          {editing.id ? (
+            <ReportPartsSection key={editing.id} activityId={editing.id} />
+          ) : (
+            <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+              Depois de salvar a OS, abra de novo para lançar as peças usadas.
+            </div>
+          )}
 
           <section className="grid gap-4 rounded-lg border p-4 bg-muted/30">
             <div className="text-sm font-semibold">Horários</div>

@@ -10,6 +10,7 @@ import { reportTotalsWithSessions, technicianPayForReport, fmtHours, type Servic
 import { useOSStatus, type ServiceReportStatus, type ServiceReportPriority } from "@/hooks/use-os-status";
 import { useMoney } from "@/hooks/use-money-visibility";
 import { useAccess } from "@/hooks/use-access";
+import { confirmCloseWithParts } from "@/lib/parts";
 import { hasFeatureAccess } from "@/lib/features";
 import { useAuth } from "@/hooks/use-auth";
 import { MasterPanel } from "@/components/MasterPanel";
@@ -520,14 +521,16 @@ function PendingQueueView({ onBack }: { onBack: () => void }) {
     return counts;
   }, [reports, getStatus, getPriority]);
 
-  const markClosed = (r: ServiceReport, e?: React.MouseEvent) => {
+  const markClosed = async (r: ServiceReport, e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (!canCloseOS) {
       toast.error("Somente administradores podem fechar a Ordem de Serviço.");
       return;
     }
-    updateStatus.mutate({ activityId: r.id, status: "fechada" });
-    toast.success(`OS #${r.orderNumber || r.id} fechada com sucesso!`);
+    if (!(await confirmCloseWithParts(r.id))) return;
+    updateStatus.mutate({ activityId: r.id, status: "fechada" }, {
+      onSuccess: () => toast.success(`OS #${r.orderNumber || r.id} fechada com sucesso!`),
+    });
   };
 
   return (

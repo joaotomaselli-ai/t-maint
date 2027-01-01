@@ -1130,6 +1130,7 @@ export type InventoryItem = {
   currentQuantity: number;
   averageCost: number;
   qrCodeValue: string | null;
+  archivedAt: string | null;
   createdAt: string;
 };
 
@@ -1144,47 +1145,51 @@ export type InventoryMovement = {
   activityId: string | null;
   userId: string;
   reason: string | null;
+  kind: InventoryMovementKind;
+  reversalOf: string | null;
   createdAt: string;
 };
+
+export type InventoryMovementKind = "manual" | "inicial" | "os" | "ajuste" | "estorno";
+
+const fromInventoryItem = (i: any): InventoryItem => ({
+  id: i.id, companyId: i.company_id, name: i.name, sku: i.sku, description: i.description,
+  location: i.location, unit: i.unit, minQuantity: i.min_quantity != null ? Number(i.min_quantity) : null,
+  currentQuantity: Number(i.current_quantity), averageCost: Number(i.average_cost),
+  qrCodeValue: i.qr_code_value, archivedAt: i.archived_at ?? null, createdAt: i.created_at,
+});
 
 export async function listInventoryItems(companyId: string): Promise<InventoryItem[]> {
   const { data, error } = await (supabase as any).from("inventory_items").select("*").eq("company_id", companyId).order("name");
   if (error) throw error;
-  return (data ?? []).map((i: any) => ({
-    id: i.id, companyId: i.company_id, name: i.name, sku: i.sku, description: i.description,
-    location: i.location, unit: i.unit, minQuantity: i.min_quantity != null ? Number(i.min_quantity) : null,
-    currentQuantity: Number(i.current_quantity), averageCost: Number(i.average_cost),
-    qrCodeValue: i.qr_code_value, createdAt: i.created_at
-  }));
+  return (data ?? []).map(fromInventoryItem);
 }
 
-export async function upsertInventoryItem(item: Partial<InventoryItem> & { companyId: string }): Promise<InventoryItem> {
+/** Cadastro do material. Saldo e custo médio não entram aqui: quem calcula é o banco, a cada movimentação. */
+export type InventoryItemInput = Partial<Omit<InventoryItem, "currentQuantity" | "averageCost" | "createdAt" | "companyId">>;
+
+export async function upsertInventoryItem(item: InventoryItemInput & { companyId: string }): Promise<InventoryItem> {
   const payload = {
-    ...(item.id ? { id: item.id } : {}),
-    company_id: item.companyId,
     name: item.name,
     sku: item.sku,
     description: item.description,
     location: item.location,
-    unit: item.unit || "Un",
+    unit: item.unit,
     min_quantity: item.minQuantity,
-    current_quantity: item.currentQuantity || 0,
-    average_cost: item.averageCost || 0,
-    qr_code_value: item.qrCodeValue
+    qr_code_value: item.qrCodeValue,
+    archived_at: item.archivedAt,
   };
-  const { data, error } = await (supabase as any).from("inventory_items").upsert(payload).select().single();
+  const table = (supabase as any).from("inventory_items");
+  const query = item.id ? table.update(payload).eq("id", item.id) : table.insert({ ...payload, company_id: item.companyId });
+  const { data, error } = await query.select().single();
   if (error) throw error;
-  return {
-    id: data.id, companyId: data.company_id, name: data.name, sku: data.sku, description: data.description,
-    location: data.location, unit: data.unit, minQuantity: data.min_quantity != null ? Number(data.min_quantity) : null,
-    currentQuantity: Number(data.current_quantity), averageCost: Number(data.average_cost),
-    qrCodeValue: data.qr_code_value, createdAt: data.created_at
-  };
+  return fromInventoryItem(data);
 }
 
 export async function deleteInventoryItem(id: string): Promise<void> {
-  const { error } = await (supabase as any).from("inventory_items").delete().eq("id", id);
+  const { data, error } = await (supabase as any).from("inventory_items").delete().eq("id", id).select("id");
   if (error) throw error;
+  if (!data?.length) throw new Error("Material com histórico não pode ser excluído. Arquive-o.");
 }
 
 export async function listInventoryMovements(itemId: string): Promise<InventoryMovement[]> {
@@ -1193,50 +1198,32 @@ export async function listInventoryMovements(itemId: string): Promise<InventoryM
   return (data ?? []).map((m: any) => ({
     id: m.id, companyId: m.company_id, itemId: m.item_id, type: m.type, quantity: Number(m.quantity),
     unitCost: Number(m.unit_cost), totalCost: Number(m.total_cost), activityId: m.activity_id,
-    userId: m.user_id, reason: m.reason, createdAt: m.created_at
+    userId: m.user_id, reason: m.reason, kind: m.kind ?? "manual", reversalOf: m.reversal_of ?? null, createdAt: m.created_at
   }));
 }
 
-export async function createInventoryMovement(movement: Omit<InventoryMovement, "id" | "createdAt" | "totalCost">, skipItemUpdate = false): Promise<void> {
-  const total_cost = movement.quantity * movement.unitCost;
-  
-  // 1. Insert Movement
-  const { error: moveError } = await (supabase as any).from("inventory_movements").insert({
+/** Registra a movimentação. O banco atualiza saldo e custo médio na mesma operação. */
+export async function createInventoryMovement(movement: Omit<InventoryMovement, "id" | "createdAt" | "totalCost" | "kind" | "reversalOf">): Promise<void> {
+  const { error } = await (supabase as any).from("inventory_movements").insert({
     company_id: movement.companyId,
     item_id: movement.itemId,
     type: movement.type,
     quantity: movement.quantity,
     unit_cost: movement.unitCost,
-    total_cost,
+    total_cost: movement.quantity * movement.unitCost,
     activity_id: movement.activityId,
     user_id: movement.userId,
     reason: movement.reason
   });
-  if (moveError) throw moveError;
+  if (error) throw error;
+}
 
-  if (skipItemUpdate) return;
+export async function reverseInventoryMovement(movementId: string, reason: string): Promise<void> {
+  const { error } = await (supabase as any).rpc("reverse_inventory_movement", { p_movement_id: movementId, p_reason: reason });
+  if (error) throw error;
+}
 
-  // 2. Update Item Quantity & Average Cost
-  const { data: item } = await (supabase as any).from("inventory_items").select("current_quantity, average_cost").eq("id", movement.itemId).single();
-  if (item) {
-    let newQty = Number(item.current_quantity);
-    let newCost = Number(item.average_cost);
-    
-    if (movement.type === "IN") {
-      const currentTotalVal = newQty * newCost;
-      const incomingVal = movement.quantity * movement.unitCost;
-      newQty += movement.quantity;
-      if (newQty > 0) {
-        newCost = (currentTotalVal + incomingVal) / newQty;
-      }
-    } else {
-      newQty = Math.max(0, newQty - movement.quantity);
-      // OUT doesn't change average cost
-    }
-    
-    await (supabase as any).from("inventory_items").update({
-      current_quantity: newQty,
-      average_cost: newCost
-    }).eq("id", movement.itemId);
-  }
+export async function adjustInventoryCount(itemId: string, counted: number, reason: string): Promise<void> {
+  const { error } = await (supabase as any).rpc("adjust_inventory_count", { p_item_id: itemId, p_counted: counted, p_reason: reason });
+  if (error) throw error;
 }
