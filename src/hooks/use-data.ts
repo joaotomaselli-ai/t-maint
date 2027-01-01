@@ -12,10 +12,8 @@ import {
   type Client, type ServiceReport, type Settings, type Technician, type ServiceSession,
   type ClientPayment, type TechnicianPayment, type ActivityTechnician, type PreventivePayment,
   type TechnicianMonthlyClosure,
-  listRequisitions, updateRequisition, listQuotes, addQuote, deleteQuote, createAvulsaRequisition, deleteRequisition,
   listInventoryItems, upsertInventoryItem, deleteInventoryItem,
   createInventoryMovement, reverseInventoryMovement, adjustInventoryCount,
-  type Requisition, type RequisitionQuote, type RequisitionStatus,
   type InventoryItemInput, type InventoryMovement,
 } from "@/lib/api";
 import { getCompanyProfileData } from "@/lib/admin.functions";
@@ -220,67 +218,6 @@ export function useTechnicianPayments() {
   };
 }
 
-// --- Requisitions Hooks ---
-
-export function useRequisitions() {
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const enabled = !!user;
-  const { companyId } = useAccess();
-
-  const q = useQuery({
-    queryKey: ["requisitions", user?.id],
-    queryFn: () => listRequisitions(),
-    enabled,
-  });
-
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["requisitions", user?.id] });
-
-  return {
-    requisitions: q.data ?? [],
-    isLoading: q.isLoading,
-    updateStatus: useMutation({
-      mutationFn: ({ id, status }: { id: string; status: RequisitionStatus }) => updateRequisition(id, status),
-      onSuccess: invalidate,
-    }),
-    createAvulsa: useMutation({
-      mutationFn: (description: string) => {
-        if (!companyId) throw new Error("Empresa não encontrada");
-        return createAvulsaRequisition(description, companyId);
-      },
-      onSuccess: invalidate,
-    }),
-    deleteReq: useMutation({
-      mutationFn: (id: string) => deleteRequisition(id),
-      onSuccess: invalidate,
-    }),
-  };
-}
-
-export function useRequisitionQuotes(requisitionId?: string) {
-  const qc = useQueryClient();
-  
-  const q = useQuery({
-    queryKey: ["requisition_quotes", requisitionId],
-    queryFn: () => listQuotes(requisitionId!),
-    enabled: !!requisitionId,
-  });
-
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["requisition_quotes", requisitionId] });
-
-  return {
-    quotes: q.data ?? [],
-    isLoading: q.isLoading,
-    addQuote: useMutation({
-      mutationFn: (quote: Omit<RequisitionQuote, "id" | "createdAt">) => addQuote(quote),
-      onSuccess: invalidate,
-    }),
-    deleteQuote: useMutation({
-      mutationFn: ({ id, storagePath }: { id: string; storagePath: string }) => deleteQuote(id, storagePath),
-      onSuccess: invalidate,
-    }),
-  };
-}
 
 export function useAgendaEvents() {
   const { user } = useAuth();
@@ -331,7 +268,7 @@ export function useInventory() {
 
   const itemsQuery = useQuery({
     queryKey: ["inventory_items", companyId],
-    queryFn: () => listInventoryItems(companyId!),
+    queryFn: () => listInventoryItems(),
     enabled,
   });
 
