@@ -1026,96 +1026,6 @@ export function fmtHours(n: number) {
   return `${h}h ${m.toString().padStart(2, "0")}m`;
 }
 
-// --- Requisitions API ---
-
-export type RequisitionStatus = "Aberta" | "Aguardando Cotação" | "Em Aprovação" | "Comprado" | "Fechada";
-
-export type Requisition = {
-  id: string;
-  activityId?: string; // Optional agora para permitir avulsas
-  companyId: string;
-  status: RequisitionStatus;
-  description: string;
-  createdAt: string;
-};
-
-export type RequisitionQuote = {
-  id: string;
-  requisitionId: string;
-  supplier: string;
-  value: number;
-  storagePath: string;
-  createdAt: string;
-};
-
-export async function listRequisitions(): Promise<Requisition[]> {
-  const { data, error } = await (supabase as any).from("requisitions").select("*").order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((r: any) => ({
-    id: r.id, 
-    activityId: r.activity_id, 
-    companyId: r.company_id,
-    status: r.status, 
-    description: r.description, 
-    createdAt: r.created_at
-  }));
-}
-
-export async function createAvulsaRequisition(description: string, companyId: string): Promise<void> {
-  const { error } = await (supabase as any).from("requisitions").insert({
-    company_id: companyId,
-    description,
-    status: "Aberta"
-  });
-  if (error) throw error;
-}
-
-export async function updateRequisition(id: string, status: RequisitionStatus): Promise<void> {
-  const { error } = await (supabase as any).from("requisitions").update({ status }).eq("id", id);
-  if (error) throw error;
-}
-
-export async function deleteRequisition(id: string): Promise<void> {
-  const { error } = await (supabase as any).from("requisitions").delete().eq("id", id);
-  if (error) throw error;
-}
-
-export async function listQuotes(requisitionId: string): Promise<RequisitionQuote[]> {
-  const { data, error } = await (supabase as any).from("requisition_quotes").select("*").eq("requisition_id", requisitionId).order("value", { ascending: true });
-  if (error) throw error;
-  return (data ?? []).map((q: any) => ({
-    id: q.id, requisitionId: q.requisition_id, supplier: q.supplier, value: Number(q.value), storagePath: q.storage_path, createdAt: q.created_at
-  }));
-}
-
-export async function addQuote(q: Omit<RequisitionQuote, "id" | "createdAt">): Promise<RequisitionQuote> {
-  const { data, error } = await (supabase as any).from("requisition_quotes").insert({
-    requisition_id: q.requisitionId, supplier: q.supplier, value: q.value, storage_path: q.storagePath
-  }).select().single();
-  if (error) throw error;
-  return { id: data.id, requisitionId: data.requisition_id, supplier: data.supplier, value: Number(data.value), storagePath: data.storage_path, createdAt: data.created_at };
-}
-
-export async function deleteQuote(id: string, storagePath: string): Promise<void> {
-  await supabase.storage.from("quotes").remove([storagePath]);
-  const { error } = await (supabase as any).from("requisition_quotes").delete().eq("id", id);
-  if (error) throw error;
-}
-
-export async function uploadQuoteFile(file: File, requisitionId: string): Promise<string> {
-  const ext = file.name.split('.').pop();
-  const path = `${requisitionId}/${Date.now()}.${ext}`;
-  const { error } = await supabase.storage.from("quotes").upload(path, file);
-  if (error) throw error;
-  return path;
-}
-
-export async function getQuoteFileUrl(path: string): Promise<string> {
-  const { data } = await supabase.storage.from("quotes").createSignedUrl(path, 60 * 60);
-  if (!data) throw new Error("Could not get signed url");
-  return data.signedUrl;
-}
-
 // --- Inventory API ---
 
 export type InventoryItem = {
@@ -1150,7 +1060,7 @@ export type InventoryMovement = {
   createdAt: string;
 };
 
-export type InventoryMovementKind = "manual" | "inicial" | "os" | "ajuste" | "estorno";
+export type InventoryMovementKind = "manual" | "inicial" | "os" | "ajuste" | "estorno" | "compra";
 
 const fromInventoryItem = (i: any): InventoryItem => ({
   id: i.id, companyId: i.company_id, name: i.name, sku: i.sku, description: i.description,
@@ -1159,8 +1069,9 @@ const fromInventoryItem = (i: any): InventoryItem => ({
   qrCodeValue: i.qr_code_value, archivedAt: i.archived_at ?? null, createdAt: i.created_at,
 });
 
-export async function listInventoryItems(companyId: string): Promise<InventoryItem[]> {
-  const { data, error } = await (supabase as any).from("inventory_items").select("*").eq("company_id", companyId).order("name");
+export async function listInventoryItems(): Promise<InventoryItem[]> {
+  // A função devolve só os da empresa do login, e sem custo para o técnico de campo.
+  const { data, error } = await supabase.rpc("list_inventory_items");
   if (error) throw error;
   return (data ?? []).map(fromInventoryItem);
 }
@@ -1193,7 +1104,7 @@ export async function deleteInventoryItem(id: string): Promise<void> {
 }
 
 export async function listInventoryMovements(itemId: string): Promise<InventoryMovement[]> {
-  const { data, error } = await (supabase as any).from("inventory_movements").select("*").eq("item_id", itemId).order("created_at", { ascending: false });
+  const { data, error } = await supabase.rpc("list_inventory_movements", { p_item_id: itemId });
   if (error) throw error;
   return (data ?? []).map((m: any) => ({
     id: m.id, companyId: m.company_id, itemId: m.item_id, type: m.type, quantity: Number(m.quantity),

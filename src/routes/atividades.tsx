@@ -16,6 +16,7 @@ import { useAccess } from "@/hooks/use-access";
 import { ClientPortalDashboard } from "@/components/ClientPortalDashboard";
 import { MachineQRModal } from "@/components/machines/MachineQRModal";
 import { MachinePicker } from "@/components/machines/MachinePicker";
+import { ReportRequestsSection } from "@/components/requisitions/ReportRequestsSection";
 import { ReportPartsSection } from "@/components/parts/ReportPartsSection";
 import { confirmCloseWithParts } from "@/lib/parts";
 import { useMachines } from "@/hooks/use-machines";
@@ -1236,22 +1237,25 @@ function ActivityDialog({ open, onOpenChange, editing, setEditing, extras, setEx
           </div>
 
           <div className="grid gap-2">
-            <Label>Requisições de Materiais / Troca futura</Label>
+            <Label>Trocas futuras (saem no relatório)</Label>
             <BulletedTextarea rows={2} value={editing.futureReplacements || ""}
               onChange={val => setEditing({ ...editing, futureReplacements: val })}
               placeholder="Itens, materiais ou peças que precisarão ser substituídos no próximo atendimento" />
             <AttachmentBlocks
-              label="Anexos de Requisição"
+              label="Trocas futuras"
               extras={extras} setExtras={setExtras}
               kinds={[["future_replacements", "Anexos"]]}
             />
           </div>
 
           {editing.id ? (
-            <ReportPartsSection key={editing.id} activityId={editing.id} />
+            <>
+              <ReportPartsSection key={`parts-${editing.id}`} activityId={editing.id} />
+              <ReportRequestsSection key={`requests-${editing.id}`} activityId={editing.id} />
+            </>
           ) : (
             <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-              Depois de salvar a OS, abra de novo para lançar as peças usadas.
+              Depois de salvar a OS, abra de novo para lançar as peças usadas ou pedir peças.
             </div>
           )}
 

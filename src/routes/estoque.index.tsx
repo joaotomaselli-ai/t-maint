@@ -97,10 +97,12 @@ function EstoquePage() {
           <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Estoque</h1>
           <p className="mt-1 text-sm text-muted-foreground">Gerencie seus materiais, rastreabilidade e histórico de compras.</p>
         </div>
-        <Button onClick={() => setIsAddOpen(true)} className="gap-2 shrink-0">
-          <Plus className="h-4 w-4" />
-          Novo Material
-        </Button>
+        {!isTechnician && (
+          <Button onClick={() => setIsAddOpen(true)} className="gap-2 shrink-0">
+            <Plus className="h-4 w-4" />
+            Novo Material
+          </Button>
+        )}
       </header>
 
       {toCheck > 0 && !showArchived && (
